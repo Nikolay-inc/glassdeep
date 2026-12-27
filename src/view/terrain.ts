@@ -358,12 +358,21 @@ export class Terrain {
     if (sky) {
       this.picture('S', 5, sky, false);
       // Средний цвет каждой строки: им небо продолжается за края мира на общем плане.
+      // Считаем сами: браузер при сжатии до одного столбца смешал бы и соседние строки.
       const strip = document.createElement('canvas');
-      strip.width = 1;
+      strip.width = 32;
       strip.height = 256;
-      const c = strip.getContext('2d')!;
-      c.imageSmoothingQuality = 'high';
-      c.drawImage(sky, 0, 0, 1, 256);
+      const c = strip.getContext('2d', { willReadFrequently: true })!;
+      c.drawImage(sky, 0, 0, 32, 256);
+      const pixels = c.getImageData(0, 0, 32, 256);
+      for (let y = 0; y < 256; y++) {
+        for (let j = 0; j < 3; j++) {
+          let sum = 0;
+          for (let x = 0; x < 32; x++) sum += pixels.data[(y * 32 + x) * 4 + j];
+          for (let x = 0; x < 32; x++) pixels.data[(y * 32 + x) * 4 + j] = sum / 32;
+        }
+      }
+      c.putImageData(pixels, 0, 0);
       this.picture('E', 6, strip, false);
       this.skyRows = (W * sky.naturalHeight) / sky.naturalWidth;
     }
