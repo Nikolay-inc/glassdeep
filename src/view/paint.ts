@@ -3,6 +3,7 @@
 import type Phaser from 'phaser';
 import { HATCH_X0, HATCH_X1, MOULD_H, MOULD_TOP, SHAFT_X, halfWidth, surface, type Mould, type ShapeName } from '../core/layouts';
 import { W } from '../core/sand';
+import type { Art } from './art';
 
 export const CELL = 6;
 export const COLORS = ['#f0524f', '#ffc933', '#3e8bff'] as const;
@@ -126,6 +127,73 @@ export function paintGlass(t: Phaser.Textures.TextureManager, shape: ShapeName, 
     c.fillStyle = '#ffffff55';
     c.fillRect(-22, 0, 44, 2.2);
   });
+}
+
+/** Какой вещью становится песок из каждой формы. */
+const THINGS: Record<ShapeName, string> = { vase: 'glass_vase', jar: 'glass_jar', tumbler: 'glass_lantern', bowl: 'glass_flask' };
+
+/** Готовое стекло: картинка и сколько клеток в её точке. Низ картинки — низ вещи. */
+export interface Glass {
+  key: string;
+  scale: number;
+  /** Клетки от низа картинки до низа вещи. */
+  under: number;
+}
+
+/** Готовая вещь из картинки, окрашенная в цвет песка. Нет картинки — толстое стекло, нарисованное кодом. */
+export function dyeGlass(t: Phaser.Textures.TextureManager, art: Art, shape: ShapeName, color: number): Glass {
+  const name = THINGS[shape];
+  const image = art.image(name);
+  if (!image) return { key: paintGlass(t, shape, color), scale: 1, under: PAD };
+  const key = `${name}_${color}`;
+  const scale = (art.cells(name)[0] * CELL) / image.naturalWidth;
+  if (t.exists(key)) return { key, scale, under: 0 };
+  const texture = t.createCanvas(key, image.naturalWidth, image.naturalHeight)!;
+  const c = texture.getContext();
+  c.drawImage(image, 0, 0);
+  const data = c.getImageData(0, 0, texture.width, texture.height);
+  const rgb = [16, 8, 0].map((shift) => (tint(color) >> shift) & 255);
+  for (let i = 0; i < data.data.length; i += 4) {
+    const light = data.data[i] * 0.3 + data.data[i + 1] * 0.6 + data.data[i + 2] * 0.1;
+    // Тени — тёмный оттенок цвета, середина — сам цвет, блики остаются белыми.
+    const k = Math.max(0, Math.min(1, (light - 95) / 150));
+    for (let j = 0; j < 3; j++) {
+      const v = k < 0.62 ? rgb[j] * (0.34 + (0.66 * k) / 0.62) : rgb[j] + ((255 - rgb[j]) * (k - 0.62) * 0.9) / 0.38;
+      data.data[i + j] = v;
+    }
+  }
+  c.putImageData(data, 0, 0);
+  texture.refresh();
+  return { key, scale, under: 0 };
+}
+
+/** Картинка как текстура Phaser. */
+export function pictureKey(t: Phaser.Textures.TextureManager, art: Art, name: string): string {
+  if (!t.exists(name)) t.addImage(name, art.image(name)!);
+  return name;
+}
+
+/** Где на картинке люка колесо: середина и радиус в долях ширины. */
+export const WHEEL = { x: 0.48, y: 0.486, r: 0.255 };
+
+/** Колесо люка, вырезанное из его картинки: крутится поверх неподвижной крышки. */
+export function cutWheel(t: Phaser.Textures.TextureManager, art: Art): string {
+  const key = 'hatch_wheel';
+  if (t.exists(key)) return key;
+  const image = art.image('hatch')!;
+  const w = image.naturalWidth;
+  const r = WHEEL.r * w;
+  const texture = t.createCanvas(key, Math.ceil(r * 2), Math.ceil(r * 2))!;
+  const c = texture.getContext();
+  const soft = c.createRadialGradient(r, r, r * 0.86, r, r, r);
+  soft.addColorStop(0, '#fff');
+  soft.addColorStop(1, '#fff0');
+  c.fillStyle = soft;
+  c.fillRect(0, 0, r * 2, r * 2);
+  c.globalCompositeOperation = 'source-in';
+  c.drawImage(image, r - WHEEL.x * w, r - WHEEL.y * image.naturalHeight);
+  texture.refresh();
+  return key;
 }
 
 /** Значок цвета: у каждого цвета своя фигура, чтобы различали и дальтоники. */
