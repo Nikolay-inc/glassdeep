@@ -86,8 +86,9 @@ vec3 sky(vec2 p){
   float sea=smoothstep(0.,.03,v-${HORIZON_IN_PICTURE});
   p.x+=sea*(.5*sin(p.y*1.9+T*1.1)+.3*sin(p.y*3.1-T*1.7));
   float u=abs(mod(p.x/${W}.+1.,2.)-1.);
+  vec3 c=texture2D(S,vec2(u,v)).rgb;
   float away=max(-p.x,p.x-${W}.);
-  return mix(texture2D(S,vec2(u,v)).rgb,texture2D(E,vec2(.5,v)).rgb,smoothstep(0.,60.,away));
+  return away>0.?mix(c,texture2D(E,vec2(.5,v)).rgb,smoothstep(0.,60.,away)):c;
 }`;
 
 /** Запасное небо, нарисованное кодом. */
@@ -120,12 +121,14 @@ uniform vec4 Z;
 float layer;
 vec3 base,cave,hard;
 void rocks(vec2 p){
-  vec3 a=texture2D(X,p/Z.xy,-.5).rgb,b=texture2D(Y,p/Z.zw,-.5).rgb;
+  float t=(p.y-${DEEP_FROM}.)/${DEEP_TO - DEEP_FROM}.;
+  // Обе картинки нужны только в полосе перехода, выше и ниже хватает одной.
+  vec3 a=vec3(0),b=a;
+  if(t<1.)a=texture2D(X,p/Z.xy,-.5).rgb*mix(vec3(1.02,1.,1.),vec3(.97,.84,.86),clamp(p.y/${DEEP_FROM}.,0.,1.));
+  if(t>0.)b=texture2D(Y,p/Z.zw,-.5).rgb*mix(vec3(1.12,1.04,1.10),vec3(.90,1.04,1.16),clamp((p.y-${DEEP_TO}.)/420.,0.,1.));
+  layer=step(1.,t);
   // Глубокая порода проступает сначала в тёмных складках песчаника, поэтому ровной границы нет.
-  float t=(p.y-${DEEP_FROM}.)/${DEEP_TO - DEEP_FROM}.,l=dot(a,vec3(.3,.6,.1));
-  layer=smoothstep(.15,.85,t+(.60-l)*.9*(1.-abs(t*2.-1.))+.10*(ns(p*.03)-.5));
-  a*=mix(vec3(1.02,1.,1.),vec3(.97,.84,.86),clamp(p.y/${DEEP_FROM}.,0.,1.));
-  b*=mix(vec3(1.12,1.04,1.10),vec3(.90,1.04,1.16),clamp((p.y-${DEEP_TO}.)/420.,0.,1.));
+  if(t>0.&&t<1.)layer=smoothstep(.15,.85,t+((.60-dot(a,vec3(.3,.6,.1)))*.9+.10*(ns(p*.03)-.5))*(1.-abs(t*2.-1.)));
   // Крупные пятна света прячут повтор плитки.
   base=mix(a,b,layer)*(.94+.12*ns(p*.021));
   cave=base*mix(vec3(.27,.25,.38),vec3(.44,.42,.46),layer);
@@ -400,7 +403,7 @@ export class Terrain {
     const texture = this.texture(gl.LINEAR, tile ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
     if (tile) {
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
       gl.generateMipmap(gl.TEXTURE_2D);
     }
     this.pictures.push({ uniform, unit, texture });
