@@ -59,7 +59,7 @@ interface SectionView {
   furnace: Image;
   doors: Image[];
   /** Круглый люк картинкой: крышка и колесо. */
-  hatch: { door: Image; wheel: Image; left: number } | null;
+  hatch: { door: Image; wheel: Image; x: number } | null;
   crystals: { image: Image; glow: Image; cells: number[]; alpha: number }[];
   /** 0 — закрыт, 1 — открыт. Первую половину крутится колесо. */
   open: number;
@@ -197,12 +197,10 @@ export class Scenery {
   private roundHatch(top: number): SectionView['hatch'] {
     const t = this.scene.textures;
     const [w, h] = this.art.cells('hatch').map((v) => v * CELL);
-    const left = ((HATCH_X0 + HATCH_X1) / 2) * CELL - w / 2;
-    const y = (top + HATCH_Y) * CELL;
-    const door = this.scene.add.image(left, y, pictureKey(t, this.art, 'hatch')).setOrigin(0, 0.5).setDepth(14).setDisplaySize(w, h);
-    const wheel = this.scene.add.image(left + WHEEL.x * w, y + (WHEEL.y - 0.5) * h, cutWheel(t, this.art)).setDepth(14.1);
-    wheel.setDisplaySize(WHEEL.r * 2 * w, WHEEL.r * 2 * w);
-    return { door, wheel, left };
+    const x = ((HATCH_X0 + HATCH_X1) / 2) * CELL;
+    const door = this.scene.add.image(x, (top + HATCH_Y) * CELL, pictureKey(t, this.art, 'hatch')).setDepth(14).setDisplaySize(w, h);
+    const wheel = this.scene.add.image(x, door.y, cutWheel(t, this.art)).setDepth(14.1).setDisplaySize(WHEEL.r * 2 * w, WHEEL.r * 2 * w);
+    return { door, wheel, x };
   }
 
   /** Темнота и прилив для второго прохода шейдера. */
@@ -236,15 +234,17 @@ export class Scenery {
       d.x = (HATCH_X0 + k * half + (k ? 1 : -1) * v.open * half) * CELL;
     });
     if (v.hatch) {
-      const { door, wheel, left } = v.hatch;
-      const [w] = this.art.cells('hatch').map((c) => c * CELL);
-      // Сначала колесо делает полтора оборота, потом крышка отворачивается к левому краю.
-      const turn = Math.min(1, v.open * 2);
-      const swing = Math.max(0.1, Math.cos((this.open[s.index] * Math.PI) / 2));
-      const shade = Math.round(150 + 105 * swing) * 0x010101;
-      door.setTint(shade).displayWidth = w * swing;
-      wheel.setTint(shade).setAngle(turn * 540).x = left + WHEEL.x * w * swing;
-      wheel.setVisible(this.open[s.index] === 0);
+      const { door, wheel, x } = v.hatch;
+      const w = door.displayWidth;
+      // Сначала колесо делает полтора оборота, потом люк откатывается влево, как круглая дверь хранилища.
+      const roll = this.open[s.index];
+      const angle = -135 * roll;
+      const a = Phaser.Math.DegToRad(angle);
+      door.setAngle(angle).x = x - w * roll;
+      const dx = (WHEEL.x - 0.5) * w;
+      const dy = (WHEEL.y - 0.5) * door.displayHeight;
+      wheel.setPosition(door.x + dx * Math.cos(a) - dy * Math.sin(a), door.y + dx * Math.sin(a) + dy * Math.cos(a));
+      wheel.setAngle(angle + Math.min(1, v.open * 2) * 540);
     }
     for (const c of v.crystals) {
       const alive = c.cells.every((k) => isRock(s.grid.g[k]));
