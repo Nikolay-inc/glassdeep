@@ -6,5 +6,5 @@ export default defineConfig(({ command, isPreview }) => ({
   base: command === 'build' || isPreview ? '/glassdeep/' : '/',
   build: { chunkSizeWarningLimit: 2000 },
   // Тесты прогоняют мир целиком. На загруженной машине это дольше обычных пяти секунд.
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
+  test: { include: ['tests/**/*.test.ts'], setupFiles: ['tests/setup.ts'], testTimeout: 60_000 },
 }));
