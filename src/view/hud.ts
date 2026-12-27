@@ -1,6 +1,17 @@
 /** Панель поверх мира: глубина, лопата и две кнопки. Больше на экране ничего нет. */
 
+import type { Art } from './art';
+
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+function icon(art: Art, name: string): HTMLImageElement | null {
+  const image = art.image(name);
+  if (!image) return null;
+  image.className = 'icon';
+  image.alt = '';
+  image.draggable = false;
+  return image;
+}
 
 export class Hud {
   private readonly depth = el('depth');
@@ -9,9 +20,14 @@ export class Hud {
   private readonly map = el<HTMLButtonElement>('map');
   private shown = -1;
 
-  constructor(onTide: () => void, onMap: () => void) {
+  constructor(art: Art, onTide: () => void, onMap: () => void) {
     el('tide').addEventListener('click', onTide);
     this.map.addEventListener('click', onMap);
+    // Без картинки у лопаты остаётся рисунок из index.html, а у «Прилива» — одна надпись.
+    const shovel = icon(art, 'ic_shovel');
+    if (shovel) this.shovel.querySelector('svg')?.replaceWith(shovel);
+    const wave = icon(art, 'ic_tide');
+    if (wave) el('tide').prepend(wave);
   }
 
   update(metres: number, shovel: number, dt: number): void {
@@ -29,7 +45,7 @@ export class Hud {
   }
 
   overview(on: boolean): void {
-    this.map.textContent = on ? 'Назад' : 'Весь мир';
+    this.map.querySelector('span')!.textContent = on ? 'Назад' : 'Весь мир';
     this.map.setAttribute('aria-pressed', String(on));
   }
 

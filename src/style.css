@@ -4,6 +4,8 @@
   --ink: #2d1a2e;
   --sun: #ffc933;
   --brass: #d9a441;
+  /* Латунный ободок: свет сверху слева, как у печи и люка. */
+  --rim: linear-gradient(150deg, #ffe9ac 0%, #dca445 38%, #8f5a22 72%, #c98f3a 100%) border-box;
 }
 
 * {
@@ -54,39 +56,53 @@ body {
 }
 
 #depth {
-  padding: 0.5cqw 5cqw;
+  padding: 0.3cqw 5cqw;
+  border: 0.6cqw solid transparent;
   border-radius: 5cqw;
-  background: #2b1c33b8;
+  background: linear-gradient(#3b2440, #2b1a33) padding-box, var(--rim);
+  box-shadow: 0 0.6cqw 2cqw #0005;
   font-weight: 900;
-  font-size: 7cqw;
+  font-size: 6.6cqw;
   font-variant-numeric: tabular-nums;
 }
 
 #panel {
   display: grid;
-  grid-template-columns: 24cqw 1fr 24cqw;
+  grid-template-columns: 20.5cqw 1fr 20.5cqw;
   gap: 3cqw;
-  align-items: center;
+  align-items: end;
   width: 100%;
 }
 
 #panel button {
-  height: 12.4cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5cqw;
+  height: 14.4cqw;
   padding: 0;
-  border: 0;
-  border-radius: 4cqw;
-  background: var(--cream);
+  border: 0.9cqw solid transparent;
+  border-radius: 4.4cqw;
+  background: linear-gradient(#fffaf0, #fbe6c4) padding-box, var(--rim);
   color: var(--ink);
-  font: 900 4.4cqw/1 Nunito, system-ui, sans-serif;
-  box-shadow: 0 1.1cqw 0 #b98a54, 0 1.6cqw 3cqw #0006;
+  font: 900 3.6cqw/1 Nunito, system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 1cqw 0 #7a4a1c, 0 1.6cqw 3cqw #0007, inset 0 0.5cqw 0 #fff;
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
 }
 
+#panel button .icon {
+  width: auto;
+  height: 7.4cqw;
+  pointer-events: none;
+}
+
 #panel button:active {
-  transform: translateY(0.9cqw);
-  box-shadow: 0 0.2cqw 0 #b98a54;
+  transform: translateY(0.8cqw);
+  box-shadow: 0 0.2cqw 0 #7a4a1c, inset 0 0.5cqw 0 #fff;
 }
 
 #panel button:focus-visible {
@@ -94,24 +110,34 @@ body {
   outline-offset: 2px;
 }
 
-#tide {
-  background: #8fe0dc !important;
-}
-
 #shovel {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 2cqw;
-  height: 10cqw;
-  padding: 0 2.4cqw;
+  height: 9.6cqw;
+  margin-bottom: 1.4cqw;
+  padding: 0 2cqw 0 9.4cqw;
+  border: 0.6cqw solid transparent;
   border-radius: 5cqw;
-  background: #2b1c33b8;
+  background: linear-gradient(#3b2440, #2b1a33) padding-box, var(--rim);
+  box-shadow: 0 0.6cqw 2cqw #0005;
 }
 
 #shovel svg {
-  flex: none;
+  position: absolute;
+  left: 2cqw;
   width: 6.4cqw;
   height: 6.4cqw;
+}
+
+/* Лопата крупнее полосы и чуть выступает за неё. */
+#shovel .icon {
+  position: absolute;
+  bottom: -0.6cqw;
+  left: 0.4cqw;
+  width: auto;
+  height: 12cqw;
+  filter: drop-shadow(0 0.5cqw 0.6cqw #0007);
 }
 
 #track {
@@ -126,12 +152,12 @@ body {
   width: 100%;
   height: 100%;
   border-radius: 1.4cqw;
-  background: var(--sun);
+  background: linear-gradient(#ffe07a, #ffc02a 45%, #ef9d1c);
   transition: width 0.12s linear;
 }
 
 #fill.low {
-  background: #ff5f57;
+  background: linear-gradient(#ff9a86, #f2473f);
 }
 
 #shovel.shake {

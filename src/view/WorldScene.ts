@@ -76,6 +76,7 @@ export class WorldScene extends Phaser.Scene {
     });
 
     this.hud = new Hud(
+      this.begin.art,
       () => this.callTide(),
       () => {
         this.view.toggleOverview();

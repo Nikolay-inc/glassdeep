@@ -13,14 +13,31 @@
       <div id="hud">
         <div id="depth" role="status" aria-label="Глубина"></div>
         <div id="panel">
-          <button id="tide" type="button">Прилив</button>
+          <button id="tide" type="button"><span>Прилив</span></button>
           <div id="shovel" role="progressbar" aria-label="Лопата" aria-valuemin="0" aria-valuemax="100">
             <svg viewBox="0 0 24 24" fill="none" stroke="#fff1da" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round">
               <path d="M20 4 11 13M17 3l4 4M7.500 10.500l6 6-3 3.500c-2 2-5.500 1.500-7 .500-1-1.500-1.500-5 .5-7z" />
             </svg>
             <div id="track"><div id="fill"></div></div>
           </div>
-          <button id="map" type="button" aria-pressed="false">Весь мир</button>
+          <button id="map" type="button" aria-pressed="false">
+            <svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+              <defs>
+                <clipPath id="card"><rect x="3" y="2" width="26" height="28" rx="5" /></clipPath>
+              </defs>
+              <g clip-path="url(#card)">
+                <path fill="#ffb877" d="M0 0h32v32H0z" />
+                <circle cx="11" cy="9" r="4" fill="#fff0b0" />
+                <path fill="#f08a3c" d="M0 13c7-4 11 1 16-1s9-2 16 0v20H0z" />
+                <path fill="#6a4a9c" d="M0 22c6-3 10 1 16-1s10-1 16 0v11H0z" />
+                <path fill="#fff6e2" d="M14 14V9h8v5z" />
+                <path fill="#d9482f" d="M12.500 9.500 18 5l5.500 4.500z" />
+                <path fill="none" stroke="#2d1a2e" stroke-width="2.600" d="M25 12v20" />
+              </g>
+              <rect x="3" y="2" width="26" height="28" rx="5" fill="none" stroke="#b67a2c" stroke-width="2" />
+            </svg>
+            <span>Весь мир</span>
+          </button>
         </div>
       </div>
       <pre id="perf" hidden></pre>
