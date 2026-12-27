@@ -51,8 +51,9 @@ export class WorldScene extends Phaser.Scene {
     this.view.jump(this.begin.cy ?? this.view.frame(this.world.current));
 
     const renderer = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
-    this.terrain.init(renderer.gl, this.world);
-    renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, () => this.terrain.init(renderer.gl, this.world));
+    const init = (): void => this.terrain.init(renderer.gl, this.world, this.begin.art);
+    init();
+    renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, init);
 
     this.scenery = new Scenery(this, this.world);
     this.pass(0, (view, t) => this.terrain.draw(view, t, this.scenery.fire, this.scenery.open));

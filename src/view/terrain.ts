@@ -2,13 +2,15 @@
  * Порода, песок и небо. Клетки всего мира лежат в одной текстуре.
  * 1. field — сглаживает границы породы в текстуру по две точки на клетку. Это самая дорогая часть,
  *    поэтому пересчитываются только участки, где что-то сдвинулось.
- * 2. terrain — раскрашивает экран: порода, ходы, песок, печной жар, шахта, небо.
+ * 2. terrain — раскрашивает экран: порода, ходы, песок, печной жар, шахта, небо. Порода и небо берутся
+ *    из картинок, а без них рисуются кодом: для этого есть два набора шейдерных функций.
  * 3. veil — ложится поверх спрайтов: темнота непройденной глубины и прилив.
  */
 
-import { SECTIONS } from '../core/layouts';
-import { H, W } from '../core/sand';
+import { LAYOUTS, SECTIONS } from '../core/layouts';
+import { DIG_BOTTOM, DIRT, H, W } from '../core/sand';
 import { WORLD_H, type World } from '../core/world';
+import type { Art } from './art';
 
 export interface View {
   /** Левый верхний угол экрана в клетках мира и сколько клеток в одном пикселе. */
@@ -50,7 +52,7 @@ uniform sampler2D G;
 float at(vec2 q){return floor(texture2D(G,(q+.5)/vec2(${W}.,${WORLD_H}.)).r*255.+.5);}
 `;
 
-/** Красный — плотность породы, зелёный — сколько в ней камня, синий — есть ли рядом песок. */
+/** Красный — плотность породы, зелёный — сколько в ней твёрдого пласта, синий — есть ли рядом песок. */
 const SMOOTH = `
 precision highp float;
 ${CELLS}
@@ -67,28 +69,29 @@ void main(){
   gl_FragColor=vec4(D/W,S/W,min(A,1.),1.);
 }`;
 
-const TERRAIN = `${COMMON}${CELLS}
-uniform sampler2D R;
-uniform float F[${SECTIONS}];
-uniform float O[${SECTIONS}];
-vec3 field(vec2 p){
-  if(p.x<0.||p.x>${W}.)return vec3(smoothstep(-1.5,1.5,p.y-surf(p.x)),0.,0.);
-  return texture2D(R,p/vec2(${W}.,${WORLD_H}.)).rgb;
-}
-vec3 sandTint(float v){
-  float c=floor(v/16.),s=mod(v,16.)/15.;
-  vec3 b=c<1.5?vec3(.94,.30,.29):c<2.5?vec3(1.,.78,.17):vec3(.22,.53,1.);
-  b*=.80+.32*s;if(s>.95)b+=.35;return b;
-}
-// Цвет по глубине: шесть опор через ${H} клеток, между ними плавный переход. Веса общие для всех палитр.
-float k0,k1,k2,k3,k4;
-void weigh(float y){
-  float t=clamp(y/${H}.,0.,5.);
-  k0=smoothstep(0.,1.,t);k1=smoothstep(1.,2.,t);k2=smoothstep(2.,3.,t);k3=smoothstep(3.,4.,t);k4=smoothstep(4.,5.,t);
-}
-vec3 deep(vec3 a,vec3 b,vec3 c,vec3 d,vec3 e,vec3 f){
-  return mix(mix(mix(mix(mix(a,b,k0),c,k1),d,k2),e,k3),f,k4);
-}
+/** Строки, между которыми тёплый песчаник сменяется глубокой породой. */
+const DEEP_FROM = 480;
+const DEEP_TO = 690;
+/** Небо: ширина картинки равна ширине мира, горизонт стоит чуть выше гребня дюны. */
+const HORIZON = -8;
+const HORIZON_IN_PICTURE = 0.611;
+
+/** Небо и море картинкой. За краями мира — отражение, которое уходит в ровный закат. */
+const SKY_PICTURE = `
+uniform sampler2D S;
+uniform sampler2D E;
+uniform float K;
+vec3 sky(vec2 p){
+  float v=clamp((p.y-(${HORIZON.toFixed(1)}))/K+${HORIZON_IN_PICTURE},0.,1.);
+  float sea=smoothstep(0.,.03,v-${HORIZON_IN_PICTURE});
+  p.x+=sea*(.5*sin(p.y*1.9+T*1.1)+.3*sin(p.y*3.1-T*1.7));
+  float u=abs(mod(p.x/${W}.+1.,2.)-1.);
+  float away=max(-p.x,p.x-${W}.);
+  return mix(texture2D(S,vec2(u,v)).rgb,texture2D(E,vec2(.5,v)).rgb,smoothstep(0.,60.,away));
+}`;
+
+/** Запасное небо, нарисованное кодом. */
+const SKY_DRAWN = `
 vec3 sky(vec2 p){
   float t=clamp((p.y+110.)/118.,0.,1.);
   vec3 c=mix(vec3(.17,.13,.33),vec3(.50,.27,.45),smoothstep(0.,.55,t));
@@ -104,68 +107,145 @@ vec3 sky(vec2 p){
     c=mix(c,sea,smoothstep(1.,1.6,p.y));
   }
   return c;
+}`;
+
+/**
+ * Порода картинкой. base — сама порода, cave — та же порода в глубине хода, hard — пласт, который не копается.
+ * layer: 0 — тёплый песчаник, 1 — глубина.
+ */
+const ROCK_PICTURE = `
+uniform sampler2D X;
+uniform sampler2D Y;
+uniform vec4 Z;
+float layer;
+vec3 base,cave,hard;
+void rocks(vec2 p){
+  vec3 a=texture2D(X,p/Z.xy,-.5).rgb,b=texture2D(Y,p/Z.zw,-.5).rgb;
+  // Глубокая порода проступает сначала в тёмных складках песчаника, поэтому ровной границы нет.
+  float t=(p.y-${DEEP_FROM}.)/${DEEP_TO - DEEP_FROM}.,l=dot(a,vec3(.3,.6,.1));
+  layer=smoothstep(.15,.85,t+(.60-l)*.9*(1.-abs(t*2.-1.))+.10*(ns(p*.03)-.5));
+  a*=mix(vec3(1.02,1.,1.),vec3(.97,.84,.86),clamp(p.y/${DEEP_FROM}.,0.,1.));
+  b*=mix(vec3(1.12,1.04,1.10),vec3(.90,1.04,1.16),clamp((p.y-${DEEP_TO}.)/420.,0.,1.));
+  // Крупные пятна света прячут повтор плитки.
+  base=mix(a,b,layer)*(.94+.12*ns(p*.021));
+  cave=base*mix(vec3(.27,.25,.38),vec3(.44,.42,.46),layer);
+  hard=mix(base,vec3(dot(base,vec3(.34,.5,.16))),mix(.26,.34,layer))*mix(vec3(.80,.69,.68),vec3(.70,.70,.78),layer);
+}`;
+
+/** Запасная порода, нарисованная кодом: шесть опорных цветов через ${H} клеток. */
+const ROCK_DRAWN = `
+float layer;
+vec3 base,cave,hard;
+float k0,k1,k2,k3,k4;
+vec3 deep(vec3 a,vec3 b,vec3 c,vec3 d,vec3 e,vec3 f){
+  return mix(mix(mix(mix(mix(a,b,k0),c,k1),d,k2),e,k3),f,k4);
+}
+void rocks(vec2 p){
+  float t=clamp(p.y/${H}.,0.,5.);
+  k0=smoothstep(0.,1.,t);k1=smoothstep(1.,2.,t);k2=smoothstep(2.,3.,t);k3=smoothstep(3.,4.,t);k4=smoothstep(4.,5.,t);
+  layer=smoothstep(2.,3.,t);
+  float yy=p.y+5.*sin(p.x*.045+1.)+3.*ns(p*.05);
+  base=mix(deep(vec3(.87,.55,.39),vec3(.80,.46,.36),vec3(.67,.38,.40),vec3(.51,.33,.45),vec3(.37,.32,.49),vec3(.27,.34,.46)),
+           deep(vec3(.80,.46,.33),vec3(.71,.38,.31),vec3(.58,.31,.36),vec3(.43,.27,.40),vec3(.30,.26,.42),vec3(.21,.28,.39)),
+           smoothstep(.35,.65,.5+.5*sin(yy*.33)))*(.93+.12*ns(p*1.3)+.05*ns(p*3.+91.));
+  cave=mix(deep(vec3(.33,.18,.27),vec3(.30,.16,.27),vec3(.25,.14,.27),vec3(.19,.13,.27),vec3(.14,.12,.25),vec3(.10,.12,.22)),
+           deep(vec3(.25,.13,.24),vec3(.22,.11,.23),vec3(.18,.10,.22),vec3(.13,.09,.21),vec3(.09,.08,.19),vec3(.06,.08,.16)),
+           ns(p*.12))*(.92+.12*ns(p*.9));
+  hard=deep(vec3(.55,.49,.62),vec3(.52,.46,.60),vec3(.50,.45,.58),vec3(.47,.45,.58),vec3(.45,.46,.57),vec3(.42,.46,.55))
+      *(.80+.20*ns(p*.16+7.)+.10*ns(p*.7));
+}`;
+
+const terrainSource = (sky: string, rock: string): string => `${COMMON}${CELLS}
+uniform sampler2D R;
+uniform float F[${SECTIONS}];
+uniform float O[${SECTIONS}];
+${sky}
+${rock}
+vec3 field(vec2 p){
+  if(p.x<0.||p.x>${W}.)return vec3(smoothstep(-1.5,1.5,p.y-surf(p.x)),0.,0.);
+  return texture2D(R,p/vec2(${W}.,${WORLD_H}.)).rgb;
+}
+vec3 sandTint(float v){
+  float c=floor(v/16.);
+  return c<1.5?vec3(.93,.24,.23):c<2.5?vec3(.99,.76,.13):vec3(.20,.50,.98);
+}
+// Песок: клетки разложены в неровные зёрна. Место и оттенок зерна зависят от самой клетки, поэтому едут вместе с ней.
+vec4 sand(vec2 p){
+  vec2 b=floor(p),g=vec2(0);
+  float A=0.,B=0.,near=9.,grain=0.;
+  for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){
+    vec2 q=b+vec2(x,y),d=q+.5-p;float z=exp(-dot(d,d)*2.2),v=at(q);
+    B+=z;
+    if(v>15.5){
+      A+=z;g+=d*z;
+      vec2 e=d+(vec2(fract(v*.618+q.y*.37),fract(v*.414+q.x*.29))-.5)*.75;
+      float r=dot(e,e);if(r<near){near=r;grain=v;}
+    }
+  }
+  if(A<=0.)return vec4(0);
+  float s=mod(grain,16.)/15.;
+  vec3 c=sandTint(grain)*(.74+.40*s)*(1.10-.55*min(near,.5))*(.86+.28*ns(p*5.3+grain*17.));
+  // Верх насыпи ловит свет, низ уходит в тень.
+  c*=1.+.42*clamp(g.y/A,-.4,.6);
+  // Одно зерно из шестнадцати блестит, каждое в свой миг.
+  if(s>.95){
+    float blink=.45+.55*sin(T*2.3+b.x*1.7+b.y*2.9);
+    c+=vec3(1.,.96,.86)*smoothstep(.13,.0,near)*(.25+.65*blink*blink);
+  }
+  // Порог низкий, чтобы струйка в одну клетку оставалась плотной и без ступенек.
+  return vec4(c,smoothstep(.13,.32,A/B));
 }
 void main(){
   vec2 p=cell();
   vec3 f=field(p);
   float sf=surf(p.x),D=f.r,earth=smoothstep(.44,.56,D);
   vec3 c=vec3(0);
-  weigh(p.y);
+  rocks(p);
   if(earth<1.){
     if(p.y<sf+3.)c=sky(p);
     else{
-      c=mix(deep(vec3(.33,.18,.27),vec3(.30,.16,.27),vec3(.25,.14,.27),vec3(.19,.13,.27),vec3(.14,.12,.25),vec3(.10,.12,.22)),
-            deep(vec3(.25,.13,.24),vec3(.22,.11,.23),vec3(.18,.10,.22),vec3(.13,.09,.21),vec3(.09,.08,.19),vec3(.06,.08,.16)),
-            ns(p*.12))*(.92+.12*ns(p*.9));
+      c=cave;
       // Жар печи: светит вверх в пещеру и чуть-чуть вниз, в открытый люк.
       float sec=floor(p.y/${H}.),l=p.y-sec*${H}.,fire=0.,below=0.;
       for(int i=0;i<${SECTIONS};i++){if(abs(float(i)-sec)<.5)fire=F[i];if(abs(float(i)+1.-sec)<.5)below=F[i]*O[i];}
       float fl=.9+.1*sin(T*5.+p.x*.1)+.08*sin(T*8.3);
-      float heat=l>184.?pow((l-184.)/56.,3.2)*fire:exp(-l*.13)*below;
-      c=mix(c,vec3(.95,.38,.12)*fl,clamp(heat,0.,1.));
+      float heat=l>184.?pow((l-184.)/56.,2.8)*fire*.85*smoothstep(172.,164.,p.x):exp(-l*.13)*below*smoothstep(172.,164.,p.x);
+      c=mix(c,(vec3(.80,.30,.08)+c*1.4)*fl,clamp(heat,0.,1.));
     }
-    if(p.y>sf+2.)c*=1.-.45*smoothstep(.25,.8,field(p+vec2(-2.5,-3.5)).r);
-    // Шахта подъёмника.
-    if(p.x>=170.&&p.x<${W}.&&p.y>sf-1.){
-      float u=p.x-170.,k=mod(p.y,20.);
-      c=mix(vec3(.13,.09,.17),vec3(.08,.07,.14),smoothstep(2.,8.,abs(u-5.)*2.))*(.9+.2*ns(p*.5));
-      float bar=1.-smoothstep(.35,.6,min(abs(k-u*2.),abs(k-20.+u*2.))*.45);
-      c=mix(c,vec3(.36,.25,.22),bar*.55);
-      float rail=max(1.-smoothstep(.55,.8,abs(u-1.1)),1.-smoothstep(.55,.8,abs(u-8.9)));
-      c=mix(c,vec3(.85,.62,.28)*(.75+.35*smoothstep(-.6,.6,1.1-min(u,10.-u))),rail);
+    // Тень от верхнего левого края: узкая плотная и широкая мягкая.
+    float shade=0.;
+    if(p.y>sf+1.5)shade=.40*smoothstep(.2,.85,field(p+vec2(-1.3,-1.8)).r)+.34*smoothstep(.2,.9,field(p+vec2(-3.4,-4.6)).r);
+    c*=1.-shade;
+    // Шахта подъёмника: тот же ход, посередине канат.
+    if(p.x>=169.&&p.x<=${W}.&&p.y>sf-1.){
+      c*=1.-.35*smoothstep(${W}.-2.5,${W}.,p.x);
+      float u=(p.x-175.)/.5,twist=.5+.5*sin((p.y+p.x*.8)*3.4);
+      vec3 rope=mix(vec3(.55,.38,.20),vec3(.93,.76,.47),twist)*(1.05-.5*u*u);
+      c=mix(c*(1.-.35*exp(-pow((p.x-175.9)*.9,2.))),rope,1.-smoothstep(.8,1.15,abs(u)));
     }
     if(f.b>.01){
-      // Зерно песка — только там, где он есть.
-      vec2 b=floor(p);float A=0.,B=0.;vec3 sc=vec3(0);
-      for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){
-        vec2 q=b+vec2(x,y),d=q+.5-p;float z=exp(-dot(d,d)*2.6),v=at(q);
-        B+=z;if(v>15.5){A+=z;sc+=sandTint(v)*z;}
-      }
-      if(A>0.)c=mix(c,sc/A,smoothstep(.28,.55,A/B));
+      vec4 s=sand(p);
+      c=mix(c,s.rgb*(1.-shade*.55),s.a);
     }
   }
   if(earth>0.){
-    float yy=p.y+5.*sin(p.x*.045+1.)+3.*ns(p*.05);
-    vec3 e=mix(deep(vec3(.87,.55,.39),vec3(.80,.46,.36),vec3(.67,.38,.40),vec3(.51,.33,.45),vec3(.37,.32,.49),vec3(.27,.34,.46)),
-               deep(vec3(.80,.46,.33),vec3(.71,.38,.31),vec3(.58,.31,.36),vec3(.43,.27,.40),vec3(.30,.26,.42),vec3(.21,.28,.39)),
-               smoothstep(.35,.65,.5+.5*sin(yy*.33)));
+    vec3 e=base;
     float st=f.g/max(D,.001);
     // Наклон нужен только у границ: внутри ровного грунта лишних чтений нет.
-    bool border=D<.97||(st>.03&&st<.97);
     vec3 gx=vec3(0),gy=vec3(0);
-    if(border){gx=field(p+vec2(.6,0.))-f;gy=field(p+vec2(0.,.6))-f;}
-    e*=.93+.12*ns(p*1.3)+.05*ns(p*3.+91.);
+    if(D<.985||(st>.03&&st<.97)){gx=field(p+vec2(.6,0.))-f;gy=field(p+vec2(0.,.6))-f;}
     if(st>.03){
-      vec3 g=deep(vec3(.55,.49,.62),vec3(.52,.46,.60),vec3(.50,.45,.58),vec3(.47,.45,.58),vec3(.45,.46,.57),vec3(.42,.46,.55));
-      g*=.80+.20*ns(p*.16+7.)+.10*ns(p*.7);
+      e=mix(e,hard,smoothstep(.36,.64,st));
       vec2 s=vec2(gx.g,gy.g);
-      if(length(s)>.004)g+=smoothstep(.95,.55,st)*smoothstep(.2,.5,st)*.22*dot(-normalize(s),vec2(-.5,-.85));
-      e=mix(e,g,smoothstep(.40,.60,st));
+      if(length(s)>.004)e*=1.+smoothstep(.98,.5,st)*smoothstep(.1,.5,st)*.45*dot(-normalize(s),vec2(-.5,-.85));
     }
     vec2 n=vec2(gx.r,gy.r);
-    if(length(n)>.004){
+    if(length(n)>.003){
+      // Кромка: снизу и справа от хода порода ловит свет, сверху и слева — закруглена в тень.
       n=-normalize(n);
-      e+=smoothstep(.92,.55,D)*(.30*max(0.,dot(n,vec2(-.6,-.8)))-.20*max(0.,dot(n,vec2(.6,.8))));
+      float lit=max(0.,dot(n,vec2(-.6,-.8))),dim=max(0.,dot(n,vec2(.6,.8)));
+      e+=mix(vec3(.55,.42,.24),vec3(.34,.33,.50),layer)*(smoothstep(.90,.56,D)*.85+smoothstep(.99,.80,D)*.18)*lit;
+      e*=1.-smoothstep(.97,.52,D)*.42*dim;
     }
     c=mix(c,e,earth);
   }
@@ -201,6 +281,17 @@ uniform sampler2D G;
 uniform vec4 V;
 void main(){gl_FragColor=texture2D(G,gl_FragCoord.xy/V.xy);}`;
 
+/** Клетки камней по участкам. Камни — отдельные картинки, шейдер рисует под ними обычную породу. */
+const STONES = LAYOUTS.map(({ stones = [] }) => {
+  const cells: number[] = [];
+  for (const [cx, cy, rx, ry] of stones) {
+    for (let y = 0; y < DIG_BOTTOM; y++) {
+      for (let x = 0; x < W; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 < 1) cells.push(y * W + x);
+    }
+  }
+  return cells;
+});
+
 type Uniforms = Record<string, WebGLUniformLocation | null>;
 interface Pass {
   program: WebGLProgram;
@@ -224,14 +315,25 @@ export class Terrain {
   private target!: WebGLTexture;
   private frame!: WebGLFramebuffer;
   private targetSize = '';
+  /** Картинки породы и неба: сэмплер, номер текстурного блока, текстура. */
+  private pictures: { uniform: string; unit: number; texture: WebGLTexture }[] = [];
+  private tiles: [number, number, number, number] = [1, 1, 1, 1];
+  private skyRows = 1;
+  private readonly shown = new Uint8Array(W * H);
   /** Маска участков, где сглаженное поле устарело. */
   private stale = 0;
 
   /** Создаёт всё заново. Нужен и при старте, и после потери контекста WebGL. */
-  init(gl: WebGLRenderingContext, world: World): void {
+  init(gl: WebGLRenderingContext, world: World, art: Art): void {
     this.gl = gl;
+    const sky = art.image('sky');
+    const sandstone = art.image('tex_sand');
+    const depths = art.image('tex_deep');
+    const rock = sandstone && depths;
     this.smooth = this.pass(SMOOTH, ['G']);
-    this.terrain = this.pass(TERRAIN, ['V', 'P', 'T', 'N', 'G', 'R', 'F', 'O']);
+    this.terrain = this.pass(terrainSource(sky ? SKY_PICTURE : SKY_DRAWN, rock ? ROCK_PICTURE : ROCK_DRAWN), [
+      'V', 'P', 'T', 'N', 'G', 'R', 'F', 'O', 'S', 'E', 'K', 'X', 'Y', 'Z',
+    ]);
     this.veil = this.pass(VEIL, ['V', 'P', 'T', 'N', 'L', 'Q']);
     this.blit = this.pass(BLIT, ['V', 'G']);
     this.quad = gl.createBuffer()!;
@@ -247,6 +349,26 @@ export class Terrain {
     for (let i = 0; i < grain.length; i++) grain[i] = (seed = (seed * 16807) % 2147483647) & 255;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, NOISE, NOISE, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, grain);
 
+    this.pictures = [];
+    if (rock) {
+      this.picture('X', 3, sandstone, true);
+      this.picture('Y', 4, depths, true);
+      this.tiles = [...art.cells('tex_sand'), ...art.cells('tex_deep')];
+    }
+    if (sky) {
+      this.picture('S', 5, sky, false);
+      // Средний цвет каждой строки: им небо продолжается за края мира на общем плане.
+      const strip = document.createElement('canvas');
+      strip.width = 1;
+      strip.height = 256;
+      const c = strip.getContext('2d')!;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(sky, 0, 0, 1, 256);
+      this.picture('E', 6, strip, false);
+      this.skyRows = (W * sky.naturalHeight) / sky.naturalWidth;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+
     this.target = this.texture(gl.LINEAR);
     this.frame = gl.createFramebuffer()!;
     this.targetSize = '';
@@ -259,17 +381,31 @@ export class Terrain {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     this.cells = this.texture(gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, W, WORLD_H, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, world.cells);
-    this.stale = (1 << SECTIONS) - 1;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, W, WORLD_H, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, null);
+    world.sections.forEach((s, i) => this.upload(i, s.grid.g));
+  }
+
+  private picture(uniform: string, unit: number, image: TexImageSource, tile: boolean): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    const texture = this.texture(gl.LINEAR, tile ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+    if (tile) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    this.pictures.push({ uniform, unit, texture });
   }
 
   /** Отправляет в видеопамять один участок. Сглаживание пересчитает draw. */
   upload(index: number, cells: Uint8Array): void {
     const gl = this.gl;
+    this.shown.set(cells);
+    for (const k of STONES[index]) this.shown[k] = DIRT;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.cells);
     this.unpack();
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, index * H, W, H, gl.LUMINANCE, gl.UNSIGNED_BYTE, cells);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, index * H, W, H, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.shown);
     this.stale |= 1 << index;
   }
 
@@ -317,6 +453,9 @@ export class Terrain {
     gl.viewport(0, 0, w, h);
     this.use(this.terrain);
     this.place(this.terrain, view, h, time);
+    for (const t of this.pictures) this.bind(t.unit, t.texture, this.terrain.u[t.uniform]);
+    gl.uniform4f(this.terrain.u.Z, ...this.tiles);
+    gl.uniform1f(this.terrain.u.K, this.skyRows);
     this.bind(2, this.noise, this.terrain.u.N);
     this.bind(1, this.field, this.terrain.u.R);
     this.bind(0, this.cells, this.terrain.u.G);

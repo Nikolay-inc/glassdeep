@@ -23,6 +23,7 @@ import {
   paintMould,
   paintPane,
   paintSpark,
+  paintStone,
   paintTown,
   tint,
 } from './paint';
@@ -132,6 +133,10 @@ export class Scenery {
       };
       return { ...v, parts: [v.body, v.murk, v.line, v.molten, v.glow, v.glass, v.heat, v.badge, v.check] };
     });
+
+    for (const [cx, cy, rx, ry] of LAYOUTS[s.index].stones ?? []) {
+      scene.add.image(cx * CELL, (top + cy) * CELL, paintStone(t, rx, ry)).setDepth(3);
+    }
 
     const badges = s.pockets.map((p) => ({
       image: scene.add.image(p.cx * CELL, (top + p.badge) * CELL, paintBadge(t, p.color)).setDepth(10),

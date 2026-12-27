@@ -151,6 +151,96 @@ export function paintBadge(t: Phaser.Textures.TextureManager, color: number): st
   });
 }
 
+/** Запас вокруг камня на текстуре: тень и грани выступают за эллипс. */
+export const STONE_PAD = 4;
+
+/** Гранёный валун. Эллипс, по которому камень держит песок, закрыт целиком. */
+export function paintStone(t: Phaser.Textures.TextureManager, rx: number, ry: number): string {
+  return make(t, `stone_${rx}_${ry}`, (rx + STONE_PAD) * 2, (ry + STONE_PAD) * 2, (c) => {
+    c.translate(rx + STONE_PAD, ry + STONE_PAD);
+    // Своя таблица случайных чисел: камень всегда один и тот же.
+    let seed = Math.round(rx * 131 + ry * 17);
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const N = 14;
+    const ring = (n: number, lo: number, hi: number, dx: number, dy: number): [number, number][] =>
+      Array.from({ length: n }, (_, i) => {
+        const a = ((i + (rnd() - 0.5) * 0.5) / n) * Math.PI * 2;
+        const r = lo + rnd() * (hi - lo);
+        return [Math.cos(a) * rx * r + dx * rx, Math.sin(a) * ry * r + dy * ry];
+      });
+    const outer = ring(N, 1.05, 1.12, 0, 0);
+    const inner = ring(N / 2, 0.46, 0.68, -0.05, -0.1);
+    const path = (pts: readonly (readonly [number, number])[]): void => {
+      c.beginPath();
+      for (const [x, y] of pts) c.lineTo(x, y);
+      c.closePath();
+    };
+    const grey = (k: number): string => `rgb(${[0.98, 0.97, 1].map((v) => Math.round(v * (72 + 118 * k))).join()})`;
+
+    c.save();
+    c.shadowColor = '#1a0c1c90';
+    c.shadowBlur = 2.2 * CELL;
+    c.shadowOffsetX = 0.7 * CELL;
+    c.shadowOffsetY = 1.1 * CELL;
+    c.fillStyle = '#6d6a70';
+    path(outer);
+    c.fill();
+    c.restore();
+    c.save();
+    path(outer);
+    c.clip();
+    for (let j = 0; j < N / 2; j++) {
+      const a = ((j + 0.5) / (N / 2)) * Math.PI * 2;
+      const light = 0.5 + 0.5 * (Math.cos(a) * -0.55 + Math.sin(a) * -0.83);
+      const o = [0, 1, 2].map((k) => outer[(j * 2 + k) % N]);
+      const near = inner[j];
+      const next = inner[(j + 1) % (N / 2)];
+      for (const [pts, d] of [[[o[0], o[1], near], 0.05], [[o[1], next, near], -0.03], [[o[1], o[2], next], 0]] as const) {
+        c.fillStyle = c.strokeStyle = grey(Math.max(0, light * 0.82 + d + (rnd() - 0.5) * 0.1));
+        c.lineWidth = 0.3;
+        path(pts);
+        c.fill();
+        c.stroke();
+      }
+    }
+    const top = c.createLinearGradient(-rx * 0.5, -ry * 0.6, rx * 0.4, ry * 0.5);
+    top.addColorStop(0, grey(0.92));
+    top.addColorStop(1, grey(0.55));
+    c.fillStyle = top;
+    path(inner);
+    c.fill();
+    c.strokeStyle = '#ffffff30';
+    c.lineWidth = 0.45;
+    c.stroke();
+    // Крапинки и трещины
+    for (let i = 0; i < rx * ry * 1.1; i++) {
+      c.fillStyle = i % 2 ? '#ffffff20' : '#1c182428';
+      c.fillRect((rnd() * 2 - 1) * rx * 1.1, (rnd() * 2 - 1) * ry * 1.1, 0.25 + rnd() * 0.5, 0.25 + rnd() * 0.4);
+    }
+    for (const [x0, y0, turn] of [[-0.35, -0.75, 0.5], [0.45, 0.05, 2.1]]) {
+      let x = x0 * rx;
+      let y = y0 * ry;
+      const line = new Path2D();
+      line.moveTo(x, y);
+      for (let i = 0; i < 5; i++) {
+        const a = turn + 0.6 + (rnd() - 0.5) * 1.7;
+        x += Math.cos(a) * rx * 0.13;
+        y += Math.sin(a) * ry * 0.2;
+        line.lineTo(x, y);
+      }
+      c.lineWidth = 0.75;
+      c.strokeStyle = '#2f2b36b0';
+      c.stroke(line);
+      c.translate(0.35, 0.4);
+      c.lineWidth = 0.3;
+      c.strokeStyle = '#ffffff50';
+      c.stroke(line);
+      c.translate(-0.35, -0.4);
+    }
+    c.restore();
+  });
+}
+
 export function paintCheck(t: Phaser.Textures.TextureManager): string {
   return make(t, 'check', 16, 16, (c) => {
     c.translate(8, 8);
