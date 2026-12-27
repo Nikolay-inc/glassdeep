@@ -48,22 +48,108 @@ const mouldTexture = (t: Phaser.Textures.TextureManager, key: string, draw: (c: 
     draw(c);
   });
 
-/** Пустая форма: цветной отсвет, блик и стеклянный контур с открытым верхом. */
-export function paintMould(t: Phaser.Textures.TextureManager, m: Mould): string {
+/**
+ * Пустая форма из картинки v_*.png. Песок держит не картинка, а профиль из раскладки, поэтому каждая строка картинки
+ * растягивается до ширины профиля: любая новая картинка сядет точно, песок не вылезет за стекло.
+ */
+function fitVessel(t: Phaser.Textures.TextureManager, art: Art, shape: ShapeName): string {
+  const name = `v_${shape}`;
+  const key = `fit_${name}`;
+  if (t.exists(key)) return key;
+  const image = art.image(name)!;
+  const w = image.naturalWidth;
+  const h = image.naturalHeight;
+  const probe = document.createElement('canvas');
+  probe.width = w;
+  probe.height = h;
+  const p = probe.getContext('2d', { willReadFrequently: true })!;
+  const mask = art.image(`${name}.shape`);
+  p.drawImage(mask ?? image, 0, 0, w, h);
+  const data = p.getImageData(0, 0, w, h).data;
+  const inside = (i: number): boolean => (mask ? data[i * 4] : data[i * 4 + 3]) > 100;
+  const half: number[] = [];
+  const middle: number[] = [];
+  for (let y = 0; y < h; y++) {
+    let l = 0;
+    let r = w - 1;
+    while (l < r && !inside(y * w + l)) l++;
+    while (r > l && !inside(y * w + r)) r--;
+    half.push((r - l) / 2);
+    middle.push((r + l) / 2);
+  }
+  // Сверху и снизу картинки — овалы горлышка и дна. Их растягиваем так же, как соседние строки, иначе они станут плоскими.
+  const cap = Math.round(h * 0.09);
+  const rim = Math.max(...half.slice(0, cap));
+  const foot = half[h - 1 - cap];
+  const wide = half.map((v, y) => (y < cap ? rim : y >= h - cap ? foot : v));
+  const centre = middle[h >> 1];
+  const first = -2;
+  const last = MOULD_H + 2;
+  const stretch = wide.map((v, y) => {
+    const k = Math.max(0, Math.min(1, (first + ((last - first) * y) / h) / MOULD_H));
+    return (halfWidth(shape, k) + 1.5) / Math.max(1, v);
+  });
+  // Сначала тянем строки только вширь, точка в точку по высоте: стекло прозрачное, и наложение строк дало бы полосы.
+  const rows = document.createElement('canvas');
+  rows.width = MOULD_HALF * 4 * CELL;
+  rows.height = h;
+  const r = rows.getContext('2d')!;
+  r.imageSmoothingQuality = 'high';
+  for (let y = 0; y < h; y++) {
+    // Сглаживаем растяжение, чтобы излом профиля не резал блики.
+    const near = stretch.slice(Math.max(0, y - 6), y + 7);
+    const k = (near.reduce((a, v) => a + v, 0) / near.length) * CELL * 2;
+    r.drawImage(image, 0, y, w, 1, rows.width / 2 - centre * k, y, w * k, 1);
+  }
+  const texture = t.createCanvas(key, MOULD_HALF * 2 * CELL, (MOULD_H + PAD * 2) * CELL)!;
+  const c = texture.getContext();
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(rows, 0, (first + PAD) * CELL, texture.width, (last - first) * CELL);
+  texture.refresh();
+  return key;
+}
+
+/** Пустая форма: лёгкий отсвет цвета, блики и толстая стеклянная стенка с открытым верхом. */
+export function paintMould(t: Phaser.Textures.TextureManager, art: Art, m: Mould): string {
+  if (art.has(`v_${m.shape}`)) return fitVessel(t, art, m.shape);
   return mouldTexture(t, `mould_${m.shape}_${m.color}`, (c) => {
     const p = outline(m.shape);
-    c.fillStyle = `${COLORS[m.color]}30`;
+    const wall = outline(m.shape, false);
+    const top = halfWidth(m.shape, 0) + 1;
+    const g = c.createLinearGradient(-20, 0, 20, 0);
+    g.addColorStop(0, '#ffffff3a');
+    g.addColorStop(0.25, `${COLORS[m.color]}20`);
+    g.addColorStop(0.75, `${COLORS[m.color]}20`);
+    g.addColorStop(1, '#ffffff2c');
+    c.fillStyle = g;
     c.fill(p);
     c.save();
     c.clip(p);
-    c.fillStyle = '#ffffff45';
+    c.filter = 'blur(3px)';
+    c.fillStyle = '#ffffff66';
     c.beginPath();
-    c.ellipse(-8, 21, 1.5, 15, 0.05, 0, 7);
+    c.ellipse(-top * 0.55, 24, 1.3, 12, 0.05, 0, 7);
+    c.fill();
+    c.fillStyle = '#ffffff3a';
+    c.beginPath();
+    c.ellipse(top * 0.62, 28, 0.9, 9, -0.05, 0, 7);
     c.fill();
     c.restore();
-    c.strokeStyle = '#f3fbffd0';
-    c.lineWidth = 1.7;
-    c.stroke(outline(m.shape, false));
+    // Стенка: широкая полупрозрачная, поверх неё тонкий яркий край.
+    c.strokeStyle = '#dff2ff5c';
+    c.lineWidth = 2.6;
+    c.stroke(wall);
+    c.strokeStyle = '#ffffffe0';
+    c.lineWidth = 0.8;
+    c.stroke(wall);
+    // Горлышко
+    c.beginPath();
+    c.ellipse(0, 0, top + 0.6, 1.7, 0, 0, 7);
+    c.fillStyle = '#ffffff24';
+    c.fill();
+    c.strokeStyle = '#ffffffd0';
+    c.lineWidth = 0.75;
+    c.stroke();
   });
 }
 
@@ -223,10 +309,26 @@ export function paintBadge(t: Phaser.Textures.TextureManager, color: number): st
 }
 
 /** Запас вокруг камня на текстуре: тень и грани выступают за эллипс. */
-export const STONE_PAD = 4;
+const STONE_PAD = 4;
 
-/** Гранёный валун. Эллипс, по которому камень держит песок, закрыт целиком. */
-export function paintStone(t: Phaser.Textures.TextureManager, rx: number, ry: number): string {
+/** Картинка камня с самыми близкими пропорциями. Имя любое: stone_*.png. */
+function stonePicture(art: Art, rx: number, ry: number): string | null {
+  const off = (name: string): number => {
+    const [w, h] = art.cells(name);
+    return Math.abs(Math.log((w / h) * (ry / rx)));
+  };
+  return art.names('stone_').sort((a, b) => off(a) - off(b))[0] ?? null;
+}
+
+/** Камень на месте эллипса, по которому он держит песок. Эллипс всегда закрыт целиком. */
+export function addStone(scene: Phaser.Scene, art: Art, x: number, y: number, rx: number, ry: number): Phaser.GameObjects.Image {
+  const name = stonePicture(art, rx, ry);
+  if (!name) return scene.add.image(x * CELL, y * CELL, paintStone(scene.textures, rx, ry));
+  return scene.add.image(x * CELL, y * CELL, pictureKey(scene.textures, art, name)).setDisplaySize(rx * 2.14 * CELL, ry * 2.18 * CELL);
+}
+
+/** Гранёный валун. */
+function paintStone(t: Phaser.Textures.TextureManager, rx: number, ry: number): string {
   return make(t, `stone_${rx}_${ry}`, (rx + STONE_PAD) * 2, (ry + STONE_PAD) * 2, (c) => {
     c.translate(rx + STONE_PAD, ry + STONE_PAD);
     // Своя таблица случайных чисел: камень всегда один и тот же.
@@ -355,48 +457,113 @@ export function paintSpark(t: Phaser.Textures.TextureManager): string {
   });
 }
 
-/** Печь: кирпичная полка под формами с огнём в арках. Посередине пусто под люк, если он есть. */
-export function paintFurnace(t: Phaser.Textures.TextureManager, left: number, hatch: boolean): string {
+/** Высота печи в клетках. */
+export const FURNACE_H = 12;
+
+/** Печь из картинки furnace.png: целые секции одна за другой, чуть сжатые до ширины пещеры. */
+function furnacePicture(t: Phaser.Textures.TextureManager, art: Art, w: number): { key: string; scale: number } {
+  const key = `furnace_picture_${w}`;
+  const [cw, ch] = art.cells('furnace');
+  const image = art.image('furnace')!;
+  const density = image.naturalWidth / cw;
+  if (!t.exists(key)) {
+    const n = Math.max(1, Math.round(w / cw));
+    const texture = t.createCanvas(key, Math.round(w * density), Math.round(ch * density))!;
+    const c = texture.getContext();
+    c.imageSmoothingQuality = 'high';
+    for (let i = 0; i < n; i++) c.drawImage(image, (i * texture.width) / n, 0, texture.width / n, texture.height);
+    texture.refresh();
+  }
+  return { key, scale: CELL / density };
+}
+
+/** Печь под формами. hatch — оставить посередине место под люк, нарисованный кодом. */
+export function furnace(t: Phaser.Textures.TextureManager, art: Art, left: number, hatch: boolean): { key: string; scale: number } {
   const w = SHAFT_X - left;
-  return make(t, `furnace_${left}_${hatch}`, w, 9, (c) => {
+  if (art.has('furnace') && !hatch) return furnacePicture(t, art, w);
+  return { key: paintFurnace(t, left, hatch), scale: 1 };
+}
+
+/** Кирпичная кладка между латунными полками, в круглых топках огонь. */
+function paintFurnace(t: Phaser.Textures.TextureManager, left: number, hatch: boolean): string {
+  const w = SHAFT_X - left;
+  const h = FURNACE_H;
+  return make(t, `furnace_${left}_${hatch}`, w, h, (c) => {
     const hx = HATCH_X0 - left;
     const hw = HATCH_X1 - HATCH_X0;
     const parts: [number, number][] = hatch ? [[0, hx], [hx + hw, w]] : [[0, w]];
+    const brass = (y: number, height: number, a: number, b: number): void => {
+      const g = c.createLinearGradient(0, y, 0, y + height);
+      g.addColorStop(0, '#ffe7a6');
+      g.addColorStop(0.3, '#dca445');
+      g.addColorStop(1, '#8a5522');
+      c.fillStyle = g;
+      c.fillRect(a, y, b - a, height);
+    };
     for (const [a, b] of parts) {
       c.save();
       c.beginPath();
-      c.rect(a, 0, b - a, 9);
+      c.roundRect(a, 0, b - a, h, 0.8);
       c.clip();
-      const g = c.createLinearGradient(0, 0, 0, 9);
-      g.addColorStop(0, '#c9744d');
-      g.addColorStop(1, '#7d3b34');
-      c.fillStyle = g;
-      c.fillRect(a, 1, b - a, 8);
-      c.strokeStyle = '#5d2a2c55';
-      c.lineWidth = 0.35;
+      c.fillStyle = '#5a2a22';
+      c.fillRect(a, 0, b - a, h);
+      // Кирпичи: у каждого свой оттенок, светлая верхняя грань и тёмный шов.
       for (let r = 0; r < 4; r++) {
-        for (let x = a - (r % 2) * 3; x < b; x += 6) c.strokeRect(x, 1 + r * 2, 6, 2);
+        for (let x = a - (r % 2) * 3.2, i = 0; x < b; x += 6.4, i++) {
+          const y = 1.5 + r * 2.35;
+          const tone = ((i * 7 + r * 5) % 5) * 5;
+          const g = c.createLinearGradient(0, y, 0, y + 2.2);
+          g.addColorStop(0, `rgb(${212 - tone},${112 - tone},${72 - tone})`);
+          g.addColorStop(1, `rgb(${158 - tone},${70 - tone},${46 - tone})`);
+          c.fillStyle = g;
+          c.beginPath();
+          c.roundRect(x + 0.15, y + 0.1, 6.1, 2.1, 0.4);
+          c.fill();
+        }
       }
-      const n = Math.max(1, Math.round((b - a) / 15));
+      const n = Math.max(1, Math.round((b - a) / 17));
       for (let i = 0; i < n; i++) {
         const x = a + ((i + 0.5) * (b - a)) / n;
-        const f = c.createLinearGradient(0, 3, 0, 8);
-        f.addColorStop(0, '#ff8a2b');
-        f.addColorStop(1, '#ffe08a');
-        c.fillStyle = f;
+        const y = h / 2 + 0.1;
+        const ring = c.createLinearGradient(x - 3, y - 3.6, x + 3, y + 3.6);
+        ring.addColorStop(0, '#ffeab0');
+        ring.addColorStop(0.45, '#d9a03f');
+        ring.addColorStop(1, '#7d4a1d');
+        c.fillStyle = '#3a171580';
         c.beginPath();
-        c.arc(x, 5.4, 2.4, Math.PI, 0);
-        c.lineTo(x + 2.4, 8);
-        c.lineTo(x - 2.4, 8);
+        c.arc(x + 0.2, y + 0.4, 4.1, 0, 7);
         c.fill();
-        c.strokeStyle = '#5d2a2c';
-        c.lineWidth = 0.5;
-        c.stroke();
+        c.fillStyle = ring;
+        c.beginPath();
+        c.arc(x, y, 3.9, 0, 7);
+        c.fill();
+        const fire = c.createRadialGradient(x, y + 1.7, 0.2, x, y + 0.6, 3.4);
+        fire.addColorStop(0, '#fff3b0');
+        fire.addColorStop(0.35, '#ffb53a');
+        fire.addColorStop(0.7, '#e2561b');
+        fire.addColorStop(1, '#5a1710');
+        c.fillStyle = fire;
+        c.beginPath();
+        c.arc(x, y, 2.8, 0, 7);
+        c.fill();
+        // Язычки пламени
+        c.fillStyle = '#ffe58a';
+        for (const [dx, tall] of [[-1, 1.7], [0.1, 2.7], [1.1, 1.9]]) {
+          c.beginPath();
+          c.moveTo(x + dx - 0.65, y + 2.2);
+          c.quadraticCurveTo(x + dx - 0.6, y + 2.2 - tall * 0.6, x + dx, y + 2.2 - tall);
+          c.quadraticCurveTo(x + dx + 0.6, y + 2.2 - tall * 0.6, x + dx + 0.65, y + 2.2);
+          c.fill();
+        }
       }
-      c.fillStyle = '#e0a94e';
-      c.fillRect(a, 0, b - a, 1.2);
-      c.fillStyle = '#fff3c455';
-      c.fillRect(a, 0, b - a, 0.4);
+      brass(0, 1.7, a, b);
+      brass(h - 1.3, 1.3, a, b);
+      c.fillStyle = '#fff0c0';
+      for (let x = a + 3; x < b - 1; x += 8.5) {
+        c.beginPath();
+        c.arc(x, h - 0.7, 0.32, 0, 7);
+        c.fill();
+      }
       c.restore();
     }
   });
@@ -405,18 +572,19 @@ export function paintFurnace(t: Phaser.Textures.TextureManager, left: number, ha
 /** Одна створка люка: латунная плита с заклёпками. */
 export function paintDoor(t: Phaser.Textures.TextureManager): string {
   const w = (HATCH_X1 - HATCH_X0) / 2;
-  return make(t, 'door', w, 9, (c) => {
-    const g = c.createLinearGradient(0, 0, 0, 9);
+  return make(t, 'door', w, FURNACE_H, (c) => {
+    const h = FURNACE_H;
+    const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#f2bd57');
     g.addColorStop(0.5, '#c98d38');
     g.addColorStop(1, '#8a5524');
     c.fillStyle = g;
-    c.fillRect(0, 0, w, 9);
+    c.fillRect(0, 0, w, h);
     c.strokeStyle = '#6b3f1c';
     c.lineWidth = 0.5;
-    c.strokeRect(0.25, 0.25, w - 0.5, 8.5);
+    c.strokeRect(0.25, 0.25, w - 0.5, h - 0.5);
     c.fillStyle = '#ffe6a3';
-    for (const x of [1.5, w - 1.5]) for (const y of [1.8, 7.2]) c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8);
+    for (const x of [1.5, w - 1.5]) for (const y of [1.8, h - 1.8]) c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8);
   });
 }
 

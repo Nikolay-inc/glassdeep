@@ -9,20 +9,20 @@ import {
   MOULD_HALF,
   PAD,
   WHEEL,
+  addStone,
   cutWheel,
   dyeGlass,
+  furnace as furnaceTexture,
   paintBadge,
   paintCabin,
   paintCheck,
   paintDoor,
-  paintFurnace,
   paintGlow,
   paintLine,
   paintMask,
   paintMolten,
   paintMould,
   paintSpark,
-  paintStone,
   pictureKey,
   tint,
   type Glass,
@@ -70,7 +70,7 @@ const FIRST_WINDOW = LAYOUTS.map((_, i) => LAYOUTS.slice(0, i).reduce((a, l) => 
 const FLOOR = 232;
 const CABIN_X = 175;
 /** Середина круглого люка: ниже печи, на ходе в следующий участок. */
-const HATCH_Y = 251;
+const HATCH_Y = 252;
 /** Насколько пол кабины выше её низа и как далеко от середины проём, в долях размера картинки. */
 const CABIN_FLOOR = 0.115;
 const CABIN_DOOR = -0.03;
@@ -142,7 +142,7 @@ export class Scenery {
       const v = {
         x,
         y: y - PAD * CELL,
-        body: at(paintMould(t, m), 10),
+        body: at(paintMould(t, this.art, m), 10),
         murk: at(paintMask(t, m.shape), 11).setTint(0x4b3a4a),
         line: at(paintLine(t, m), 11),
         molten: at(paintMolten(t, m), 12),
@@ -159,7 +159,7 @@ export class Scenery {
     });
 
     for (const [cx, cy, rx, ry] of LAYOUTS[s.index].stones ?? []) {
-      scene.add.image(cx * CELL, (top + cy) * CELL, paintStone(t, rx, ry)).setDepth(3);
+      addStone(scene, this.art, cx, top + cy, rx, ry).setDepth(3);
     }
 
     const badges = s.pockets.map((p) => ({
@@ -186,7 +186,8 @@ export class Scenery {
     const round = !last && this.art.has('hatch') ? this.roundHatch(top) : null;
     const hatch = !last && !round;
     const left = Math.round(s.caveLeft - 3);
-    const furnace = scene.add.image(left * CELL, (top + FLOOR + 1) * CELL, paintFurnace(t, left, hatch)).setOrigin(0).setDepth(15);
+    const brick = furnaceTexture(t, this.art, left, hatch);
+    const furnace = scene.add.image(left * CELL, (top + FLOOR + 1) * CELL, brick.key).setOrigin(0).setScale(brick.scale).setDepth(15);
     const doors = hatch
       ? [0, 1].map(() => scene.add.image(0, (top + FLOOR + 1) * CELL, paintDoor(t)).setOrigin(0).setDepth(14))
       : [];

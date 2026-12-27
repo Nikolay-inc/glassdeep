@@ -155,8 +155,9 @@ const list = {};
 const skipped = [];
 const names = readdirSync(SRC).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)).sort();
 
+// Усилие 6 сжимает на 2 % лучше, но в сорок раз дольше.
 async function save(name, image, webp, extra) {
-  const data = await image.webp({ effort: 6, ...webp }).toBuffer();
+  const data = await image.webp({ effort: 5, ...webp }).toBuffer();
   const meta = await sharp(data).metadata();
   writeFileSync(join(OUT, `${name}.webp`), data);
   list[name] = { v: print(data).slice(0, 8), bytes: data.length, w: meta.width, h: meta.height, ...extra };
