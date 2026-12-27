@@ -12,8 +12,11 @@ export const tint = (color: number): number => parseInt(COLORS[color].slice(1), 
 export const PAD = 4;
 /** Полуширина текстуры формы: самая широкая форма — 19 клеток. */
 export const MOULD_HALF = 24;
-export const TOWN_TOP = -40;
-const TOWN_BOTTOM = 26;
+/** Самая высокая точка города: шпиль маяка. */
+export const TOWN_TOP = -90;
+/** Верх и низ города, нарисованного кодом. */
+export const CODE_TOWN_TOP = -40;
+const CODE_TOWN_BOTTOM = 26;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -369,7 +372,91 @@ export function paintCabin(t: Phaser.Textures.TextureManager): string {
   });
 }
 
-/** Окна города в порядке, в котором они загораются. Последнее — фонарь маяка. */
+/** Кран над шахтой: деревянная стойка, стрела с укосиной и латунное колесо с канатом. */
+export function paintTower(t: Phaser.Textures.TextureManager): { key: string; x: number; y: number } {
+  const X = 158;
+  const Y = -22;
+  const key = make(t, 'tower', W - X, 46, (c) => {
+    c.translate(-X, -Y);
+    /** Круглое бревно: свет сверху и слева, торцы скруглены. */
+    const log = (x0: number, y0: number, x1: number, y1: number, w: number): void => {
+      const length = Math.hypot(x1 - x0, y1 - y0);
+      c.save();
+      c.translate(x0, y0);
+      c.rotate(Math.atan2(y1 - y0, x1 - x0));
+      const g = c.createLinearGradient(0, -w / 2, 0, w / 2);
+      g.addColorStop(0, '#c98a58');
+      g.addColorStop(0.3, '#b87344');
+      g.addColorStop(0.75, '#7f4527');
+      g.addColorStop(1, '#542a1b');
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(-0.4, -w / 2, length + 0.8, w, w * 0.32);
+      c.fill();
+      // Волокна дерева
+      c.strokeStyle = '#4a231740';
+      c.lineWidth = 0.22;
+      for (const k of [-0.22, 0.05, 0.28]) {
+        c.beginPath();
+        c.moveTo(0.6, k * w);
+        c.lineTo(length - 0.6, k * w + 0.12);
+        c.stroke();
+      }
+      c.restore();
+    };
+    const brass = c.createRadialGradient(173.6, -10.4, 0.3, 175, -8, 5.4);
+    brass.addColorStop(0, '#fff0bd');
+    brass.addColorStop(0.35, '#e2ac49');
+    brass.addColorStop(1, '#8a5722');
+    const band = (x: number, y: number, w: number, h: number): void => {
+      const g = c.createLinearGradient(x, y, x + w, y + h);
+      g.addColorStop(0, '#ffe39a');
+      g.addColorStop(0.4, '#d29a3c');
+      g.addColorStop(1, '#875321');
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(x, y, w, h, 0.4);
+      c.fill();
+    };
+    const foot = surface(166.5) + 2.4;
+    log(166.5, -1, 174, -13, 1.7);
+    log(166.5, foot, 166.5, -15, 3);
+    log(163, -13.4, 179, -13.4, 3);
+    band(164.6, -10.6, 3.8, 1.3);
+    band(164.6, foot - 3.4, 3.8, 1.3);
+    band(162.6, -15.1, 1.2, 3.4);
+    // Канат до шахты, дальше его рисует шейдер
+    const rope = c.createLinearGradient(174.4, 0, 175.6, 0);
+    rope.addColorStop(0, '#8d6236');
+    rope.addColorStop(0.5, '#ecc27a');
+    rope.addColorStop(1, '#8d6236');
+    c.fillStyle = rope;
+    c.fillRect(174.5, -6, 1, surface(175) + 7.2);
+    // Подвес и колесо
+    band(174.3, -13, 1.4, 4.6);
+    c.lineCap = 'butt';
+    for (const [dx, dy, style] of [[0.35, 0.5, '#3a1f1a70'], [0, 0, brass]] as const) {
+      c.strokeStyle = c.fillStyle = style;
+      c.lineWidth = 1.35;
+      c.beginPath();
+      c.arc(175 + dx, -7.6 + dy, 3.5, 0, 7);
+      c.stroke();
+      c.lineWidth = 0.65;
+      for (let a = 0; a < 5; a++) {
+        c.beginPath();
+        c.moveTo(175 + dx, -7.6 + dy);
+        c.lineTo(175 + dx + 3 * Math.cos(a * 1.257 + 0.3), -7.6 + dy + 3 * Math.sin(a * 1.257 + 0.3));
+        c.stroke();
+      }
+      c.beginPath();
+      c.arc(175 + dx, -7.6 + dy, 1.15, 0, 7);
+      c.fill();
+    }
+  });
+  return { key, x: X, y: Y };
+}
+
+/** Окна города, нарисованного кодом, в порядке, в котором они загораются. Последнее — фонарь маяка. */
 export const WINDOWS: readonly { x: number; y: number; w: number; h: number; round?: boolean }[] = [
   { x: 14, y: -3, w: 5, h: 6 },
   { x: 24, y: -3, w: 5, h: 6 },
@@ -384,8 +471,8 @@ export const WINDOWS: readonly { x: number; y: number; w: number; h: number; rou
 ];
 
 export function paintTown(t: Phaser.Textures.TextureManager): string {
-  return make(t, 'town', W, TOWN_BOTTOM - TOWN_TOP, (c) => {
-    c.translate(0, -TOWN_TOP);
+  return make(t, 'town', W, CODE_TOWN_BOTTOM - CODE_TOWN_TOP, (c) => {
+    c.translate(0, -CODE_TOWN_TOP);
 
     const shade = (a: string, b: string, y0: number, y1: number): CanvasGradient => {
       const g = c.createLinearGradient(0, y0, 0, y1);

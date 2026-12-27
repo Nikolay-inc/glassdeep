@@ -84,6 +84,33 @@ function areas(w, h, test) {
   return found;
 }
 
+/** Убирает белый пол со съёмки: он яркий и без цвета, а мебель, камень и латунь — с оттенком. */
+async function withoutFloor(name, file) {
+  const from = screen.floor[name];
+  if (!from) return sharp(file);
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  const white = (i, spread, light) => {
+    const [r, g, b] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+    return Math.max(r, g, b) - Math.min(r, g, b) < spread && Math.min(r, g, b) > light;
+  };
+  const start = Math.floor(from * h) * w;
+  const gone = new Uint8Array(w * h);
+  for (const { points } of areas(w, h, (i) => i >= start && data[i * 4 + 3] > 0 && white(i, 13, 176))) {
+    if (points.length > 25) for (const i of points) gone[i] = 1;
+  }
+  // Светлая кайма в две точки вокруг убранного — смесь пола с краем предмета.
+  for (let pass = 0; pass < 2; pass++) {
+    const edge = [];
+    for (let i = start; i < w * h; i++) {
+      if (!gone[i] && white(i, 34, 150) && (gone[i - 1] || gone[i + 1] || gone[i - w] || gone[i + w])) edge.push(i);
+    }
+    for (const i of edge) gone[i] = 1;
+  }
+  for (let i = start; i < w * h; i++) if (gone[i]) data[i * 4 + 3] = 0;
+  return sharp(data, { raw: { width: w, height: h, channels: 4 } });
+}
+
 /**
  * Маска окон вырезана по цвету и местами рваная: на бликах дыры, у мастерской не хватает верха стекла.
  * Достраиваем каждое окно вверх и в стороны по голубому стеклу картинки, но не ниже маски: там стоят вазы.
@@ -149,7 +176,7 @@ async function convert(name) {
     return;
   }
   const size = fit(name, width, height);
-  await save(name, sharp(file).resize(size.w, size.h, { fit: 'fill' }), { quality: 92, alphaQuality: 100 }, { cells: size.cells });
+  await save(name, (await withoutFloor(name, file)).resize(size.w, size.h, { fit: 'fill' }), { quality: 92, alphaQuality: 100 }, { cells: size.cells });
   if (names.includes(`${name}.win`)) {
     const { w, h, one, boxes } = await windowMask(name, file);
     const k = size.w / w;

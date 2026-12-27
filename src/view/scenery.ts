@@ -8,8 +8,6 @@ import {
   CELL,
   MOULD_HALF,
   PAD,
-  TOWN_TOP,
-  WINDOWS,
   paintBadge,
   paintCabin,
   paintCheck,
@@ -21,13 +19,13 @@ import {
   paintMask,
   paintMolten,
   paintMould,
-  paintPane,
   paintSpark,
   paintStone,
-  paintTown,
   tint,
 } from './paint';
+import type { Art } from './art';
 import type { Veil } from './terrain';
+import { Town } from './town';
 
 type Image = Phaser.GameObjects.Image;
 
@@ -70,25 +68,26 @@ export class Scenery {
   private lock: number;
   private readonly views: SectionView[];
   private readonly cabin: Image;
-  private readonly lit: boolean[] = WINDOWS.map(() => false);
+  private readonly town: Town;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly world: World,
+    art: Art,
   ) {
     const t = scene.textures;
-    scene.add.image(0, TOWN_TOP * CELL, paintTown(t)).setOrigin(0).setDepth(5);
-    this.cabin = scene.add.image(CABIN_X * CELL, 0, paintCabin(t)).setOrigin(0.5, 1).setDepth(8);
-    this.cabin.y = this.cabinHome(world.current);
     paintGlow(t);
     paintSpark(t);
     paintCheck(t);
+    this.town = new Town(scene, art);
+    this.cabin = scene.add.image(CABIN_X * CELL, 0, paintCabin(t)).setOrigin(0.5, 1).setDepth(8);
+    this.cabin.y = this.cabinHome(world.current);
 
     this.views = world.sections.map((s) => this.build(s));
     world.sections.forEach((s, i) => {
       this.fire[i] = this.fireTarget(s);
       if (!s.won) return;
-      s.moulds.forEach((m, j) => this.light(FIRST_WINDOW[i] + j, m.color, false));
+      s.moulds.forEach((m, j) => this.town.light(FIRST_WINDOW[i] + j, m.color, false));
       this.views[i].open = i < SECTIONS - 1 ? 1 : 0;
     });
     this.lock = this.lockTarget;
@@ -276,7 +275,7 @@ export class Scenery {
     });
 
     const boarding = 480 + items.length * 110;
-    const end = -9 * CELL;
+    const end = this.town.stop * CELL;
     scene.tweens.add({
       targets: this.cabin,
       y: end,
@@ -292,7 +291,7 @@ export class Scenery {
   }
 
   private deliver(g: Image, window: number, color: number, delay: number): void {
-    const o = WINDOWS[window];
+    const o = this.town.window(window);
     const x0 = g.x;
     const y0 = g.y;
     this.scene.tweens.addCounter({
@@ -308,30 +307,8 @@ export class Scenery {
       },
       onComplete: () => {
         g.destroy();
-        this.light(window, color, true);
+        this.town.light(window, color, true);
       },
     });
   }
-
-  /** Зажигает окно города. */
-  private light(window: number, color: number, animate: boolean): void {
-    if (this.lit[window]) return;
-    this.lit[window] = true;
-    const { scene } = this;
-    const o = WINDOWS[window];
-    const beacon = window === WINDOWS.length - 1;
-    const pane = scene.add.image(o.x * CELL, o.y * CELL, paintPane(scene.textures, window)).setDepth(6).setTint(tint(color));
-    const glow = scene.add
-      .image(o.x * CELL, o.y * CELL, 'glow')
-      .setDepth(7)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(tint(color))
-      .setAlpha(0.45);
-    const size = beacon ? 1.3 : 0.5;
-    glow.setScale(size);
-    if (!animate) return;
-    scene.tweens.add({ targets: pane, alpha: { from: 0, to: 1 }, duration: 200 });
-    scene.tweens.add({ targets: glow, scale: { from: size * 4, to: size }, alpha: { from: 1, to: 0.45 }, duration: 1100, ease: 'Cubic.out' });
-  }
 }
-

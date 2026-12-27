@@ -55,7 +55,7 @@ export class WorldScene extends Phaser.Scene {
     init();
     renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, init);
 
-    this.scenery = new Scenery(this, this.world);
+    this.scenery = new Scenery(this, this.world, this.begin.art);
     this.pass(0, (view, t) => this.terrain.draw(view, t, this.scenery.fire, this.scenery.open));
     this.pass(50, (view, t) => this.terrain.drawVeil(view, t, this.scenery.veil()));
     this.ring = this.add.circle(0, 0, (BRUSH + 1) * CELL).setStrokeStyle(6, 0xffffff, 0.9).setDepth(60).setVisible(false);

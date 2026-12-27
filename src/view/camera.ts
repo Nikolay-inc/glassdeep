@@ -9,7 +9,7 @@ const HUD_BOTTOM = 34;
 const HUD_TOP = 20;
 /** Отступ сверху на общем плане, чтобы цифра глубины не закрывала город. */
 const MAP_TOP = 24;
-const SKY = TOWN_TOP - 40;
+const SKY = TOWN_TOP - 28;
 
 const ease = (k: number): number => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
 
