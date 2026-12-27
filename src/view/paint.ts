@@ -1,0 +1,447 @@
+/** Текстуры, нарисованные кодом: формы, стекло, печь, город. 6 точек на клетку. */
+
+import type Phaser from 'phaser';
+import { HATCH_X0, HATCH_X1, MOULD_H, MOULD_TOP, SHAFT_X, halfWidth, surface, type Mould, type ShapeName } from '../core/layouts';
+import { W } from '../core/sand';
+
+export const CELL = 6;
+export const COLORS = ['#f0524f', '#ffc933', '#3e8bff'] as const;
+export const tint = (color: number): number => parseInt(COLORS[color].slice(1), 16);
+
+/** Отступ вокруг формы на текстуре, в клетках. */
+export const PAD = 4;
+/** Полуширина текстуры формы: самая широкая форма — 19 клеток. */
+export const MOULD_HALF = 24;
+export const TOWN_TOP = -40;
+const TOWN_BOTTOM = 26;
+
+type Ctx = CanvasRenderingContext2D;
+
+function make(textures: Phaser.Textures.TextureManager, key: string, w: number, h: number, draw: (c: Ctx) => void): string {
+  if (textures.exists(key)) return key;
+  const t = textures.createCanvas(key, Math.ceil(w * CELL), Math.ceil(h * CELL))!;
+  const c = t.getContext();
+  c.scale(CELL, CELL);
+  c.lineJoin = c.lineCap = 'round';
+  draw(c);
+  t.refresh();
+  return key;
+}
+
+function outline(shape: ShapeName, closed = true): Path2D {
+  const p = new Path2D();
+  const N = 22;
+  for (let i = 0; i <= N; i++) p.lineTo(-halfWidth(shape, i / N) - 1, (MOULD_H * i) / N + (i === N ? 1 : 0));
+  for (let i = N; i >= 0; i--) p.lineTo(halfWidth(shape, i / N) + 1, (MOULD_H * i) / N + (i === N ? 1 : 0));
+  if (closed) p.closePath();
+  return p;
+}
+
+const mouldSpace = (c: Ctx): void => c.translate(MOULD_HALF, PAD);
+const mouldTexture = (t: Phaser.Textures.TextureManager, key: string, draw: (c: Ctx) => void): string =>
+  make(t, key, MOULD_HALF * 2, MOULD_H + PAD * 2, (c) => {
+    mouldSpace(c);
+    draw(c);
+  });
+
+/** Пустая форма: цветной отсвет, блик и стеклянный контур с открытым верхом. */
+export function paintMould(t: Phaser.Textures.TextureManager, m: Mould): string {
+  return mouldTexture(t, `mould_${m.shape}_${m.color}`, (c) => {
+    const p = outline(m.shape);
+    c.fillStyle = `${COLORS[m.color]}30`;
+    c.fill(p);
+    c.save();
+    c.clip(p);
+    c.fillStyle = '#ffffff45';
+    c.beginPath();
+    c.ellipse(-8, 21, 1.5, 15, 0.05, 0, 7);
+    c.fill();
+    c.restore();
+    c.strokeStyle = '#f3fbffd0';
+    c.lineWidth = 1.7;
+    c.stroke(outline(m.shape, false));
+  });
+}
+
+/** Пунктир — линия наполнения. */
+export function paintLine(t: Phaser.Textures.TextureManager, m: Mould): string {
+  return mouldTexture(t, `line_${m.shape}`, (c) => {
+    const y = m.line - MOULD_TOP;
+    const hw = halfWidth(m.shape, y / MOULD_H);
+    c.strokeStyle = '#fff';
+    c.lineWidth = 0.9;
+    c.setLineDash([2.5, 2.5]);
+    c.beginPath();
+    c.moveTo(-hw, y);
+    c.lineTo(hw, y);
+    c.stroke();
+  });
+}
+
+/** Белый силуэт полости: из него делаются муть и вспышка. */
+export function paintMask(t: Phaser.Textures.TextureManager, shape: ShapeName): string {
+  return mouldTexture(t, `mask_${shape}`, (c) => {
+    c.fillStyle = '#fff';
+    c.fill(outline(shape));
+  });
+}
+
+/** Расплав: снизу почти белый, сверху оранжевый. */
+export function paintMolten(t: Phaser.Textures.TextureManager, m: Mould): string {
+  return mouldTexture(t, `molten_${m.shape}`, (c) => {
+    c.clip(outline(m.shape));
+    const top = m.line - MOULD_TOP - 3;
+    const g = c.createLinearGradient(0, top, 0, MOULD_H);
+    g.addColorStop(0, '#ff6a1a');
+    g.addColorStop(0.45, '#ffa42e');
+    g.addColorStop(1, '#fff0b0');
+    c.fillStyle = g;
+    c.fillRect(-MOULD_HALF, top, MOULD_HALF * 2, MOULD_H);
+  });
+}
+
+/** Готовая вещь из толстого цветного стекла. */
+export function paintGlass(t: Phaser.Textures.TextureManager, shape: ShapeName, color: number): string {
+  return mouldTexture(t, `glass_${shape}_${color}`, (c) => {
+    const p = outline(shape);
+    const g = c.createLinearGradient(-18, 0, 18, 0);
+    g.addColorStop(0, '#fff');
+    g.addColorStop(0.14, COLORS[color]);
+    g.addColorStop(0.7, COLORS[color]);
+    g.addColorStop(1, '#2a1030');
+    c.fillStyle = g;
+    c.fill(p);
+    c.clip(p);
+    c.fillStyle = '#ffffff66';
+    c.beginPath();
+    c.ellipse(-6, 20, 2.6, 17, 0.06, 0, 7);
+    c.fill();
+    c.fillStyle = '#ffffff40';
+    c.beginPath();
+    c.ellipse(7, 34, 1.5, 9, 0, 0, 7);
+    c.fill();
+    c.fillStyle = '#ffffff55';
+    c.fillRect(-22, 0, 44, 2.2);
+  });
+}
+
+/** Значок цвета: у каждого цвета своя фигура, чтобы различали и дальтоники. */
+export function paintBadge(t: Phaser.Textures.TextureManager, color: number): string {
+  return make(t, `badge_${color}`, 14, 14, (c) => {
+    c.translate(7, 7);
+    c.fillStyle = '#fff1da';
+    c.beginPath();
+    c.arc(0, 0, 6, 0, 7);
+    c.fill();
+    c.fillStyle = COLORS[color];
+    c.beginPath();
+    const q = 3.7;
+    if (color === 0) {
+      c.moveTo(0, -q);
+      c.lineTo(q, q * 0.75);
+      c.lineTo(-q, q * 0.75);
+    } else if (color === 1) c.arc(0, 0, q * 0.85, 0, 7);
+    else {
+      c.moveTo(0, -q * 1.1);
+      c.lineTo(q, 0);
+      c.lineTo(0, q * 1.1);
+      c.lineTo(-q, 0);
+    }
+    c.fill();
+  });
+}
+
+export function paintCheck(t: Phaser.Textures.TextureManager): string {
+  return make(t, 'check', 16, 16, (c) => {
+    c.translate(8, 8);
+    c.fillStyle = '#2fae5d';
+    c.beginPath();
+    c.arc(0, 0, 7, 0, 7);
+    c.fill();
+    c.strokeStyle = '#fff';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(-3, 0);
+    c.lineTo(-0.8, 2.5);
+    c.lineTo(3.5, -3);
+    c.stroke();
+  });
+}
+
+export function paintGlow(t: Phaser.Textures.TextureManager): string {
+  return make(t, 'glow', 40, 40, (c) => {
+    const g = c.createRadialGradient(20, 20, 1, 20, 20, 20);
+    g.addColorStop(0, '#ffffffcc');
+    g.addColorStop(0.35, '#ffffff55');
+    g.addColorStop(1, '#ffffff00');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 40, 40);
+  });
+}
+
+export function paintSpark(t: Phaser.Textures.TextureManager): string {
+  return make(t, 'spark', 8, 8, (c) => {
+    c.translate(4, 4);
+    c.fillStyle = '#fffbe0';
+    for (const [a, b] of [[0.7, 4], [4, 0.7]]) {
+      c.beginPath();
+      c.moveTo(0, -b);
+      c.lineTo(a, 0);
+      c.lineTo(0, b);
+      c.lineTo(-a, 0);
+      c.fill();
+    }
+  });
+}
+
+/** Печь: кирпичная полка под формами с огнём в арках. Посередине пусто под люк, если он есть. */
+export function paintFurnace(t: Phaser.Textures.TextureManager, left: number, hatch: boolean): string {
+  const w = SHAFT_X - left;
+  return make(t, `furnace_${left}_${hatch}`, w, 9, (c) => {
+    const hx = HATCH_X0 - left;
+    const hw = HATCH_X1 - HATCH_X0;
+    const parts: [number, number][] = hatch ? [[0, hx], [hx + hw, w]] : [[0, w]];
+    for (const [a, b] of parts) {
+      c.save();
+      c.beginPath();
+      c.rect(a, 0, b - a, 9);
+      c.clip();
+      const g = c.createLinearGradient(0, 0, 0, 9);
+      g.addColorStop(0, '#c9744d');
+      g.addColorStop(1, '#7d3b34');
+      c.fillStyle = g;
+      c.fillRect(a, 1, b - a, 8);
+      c.strokeStyle = '#5d2a2c55';
+      c.lineWidth = 0.35;
+      for (let r = 0; r < 4; r++) {
+        for (let x = a - (r % 2) * 3; x < b; x += 6) c.strokeRect(x, 1 + r * 2, 6, 2);
+      }
+      const n = Math.max(1, Math.round((b - a) / 15));
+      for (let i = 0; i < n; i++) {
+        const x = a + ((i + 0.5) * (b - a)) / n;
+        const f = c.createLinearGradient(0, 3, 0, 8);
+        f.addColorStop(0, '#ff8a2b');
+        f.addColorStop(1, '#ffe08a');
+        c.fillStyle = f;
+        c.beginPath();
+        c.arc(x, 5.4, 2.4, Math.PI, 0);
+        c.lineTo(x + 2.4, 8);
+        c.lineTo(x - 2.4, 8);
+        c.fill();
+        c.strokeStyle = '#5d2a2c';
+        c.lineWidth = 0.5;
+        c.stroke();
+      }
+      c.fillStyle = '#e0a94e';
+      c.fillRect(a, 0, b - a, 1.2);
+      c.fillStyle = '#fff3c455';
+      c.fillRect(a, 0, b - a, 0.4);
+      c.restore();
+    }
+  });
+}
+
+/** Одна створка люка: латунная плита с заклёпками. */
+export function paintDoor(t: Phaser.Textures.TextureManager): string {
+  const w = (HATCH_X1 - HATCH_X0) / 2;
+  return make(t, 'door', w, 9, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 9);
+    g.addColorStop(0, '#f2bd57');
+    g.addColorStop(0.5, '#c98d38');
+    g.addColorStop(1, '#8a5524');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, 9);
+    c.strokeStyle = '#6b3f1c';
+    c.lineWidth = 0.5;
+    c.strokeRect(0.25, 0.25, w - 0.5, 8.5);
+    c.fillStyle = '#ffe6a3';
+    for (const x of [1.5, w - 1.5]) for (const y of [1.8, 7.2]) c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8);
+  });
+}
+
+/** Кабина подъёмника. */
+export function paintCabin(t: Phaser.Textures.TextureManager): string {
+  return make(t, 'cabin', 10, 15, (c) => {
+    c.fillStyle = '#2b1c33cc';
+    c.fillRect(1, 3, 8, 10);
+    c.fillStyle = '#d9a441';
+    c.beginPath();
+    c.moveTo(0.3, 3.4);
+    c.lineTo(5, 0.4);
+    c.lineTo(9.7, 3.4);
+    c.fill();
+    c.fillRect(0.5, 12.6, 9, 1.8);
+    c.fillStyle = '#ffe6a3';
+    c.fillRect(0.5, 12.6, 9, 0.5);
+    c.fillStyle = '#b57f30';
+    c.fillRect(0.8, 3, 0.9, 10);
+    c.fillRect(8.3, 3, 0.9, 10);
+  });
+}
+
+/** Окна города в порядке, в котором они загораются. Последнее — фонарь маяка. */
+export const WINDOWS: readonly { x: number; y: number; w: number; h: number; round?: boolean }[] = [
+  { x: 14, y: -3, w: 5, h: 6 },
+  { x: 24, y: -3, w: 5, h: 6 },
+  { x: 47, y: -4, w: 6, h: 6.5, round: true },
+  { x: 72, y: -2, w: 5, h: 6 },
+  { x: 83, y: -2, w: 5, h: 6 },
+  { x: 104, y: -1, w: 5, h: 5.5 },
+  { x: 114, y: -1, w: 5, h: 5.5 },
+  { x: 137, y: -5, w: 5, h: 6 },
+  { x: 137, y: 4.5, w: 5, h: 5 },
+  { x: 157.5, y: -18.2, w: 6, h: 5.6 },
+];
+
+export function paintTown(t: Phaser.Textures.TextureManager): string {
+  return make(t, 'town', W, TOWN_BOTTOM - TOWN_TOP, (c) => {
+    c.translate(0, -TOWN_TOP);
+
+    const shade = (a: string, b: string, y0: number, y1: number): CanvasGradient => {
+      const g = c.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, a);
+      g.addColorStop(1, b);
+      return g;
+    };
+    const poly = (fill: string | CanvasGradient, pts: number[][]): void => {
+      c.fillStyle = fill;
+      c.beginPath();
+      for (const [x, y] of pts) c.lineTo(x, y);
+      c.fill();
+    };
+    /** Дом: стены до земли по кривой дюны, каменный цоколь, тень справа. */
+    const house = (x: number, w: number, top: number, wall: [string, string]): void => {
+      const pts: number[][] = [[x, top], [x + w, top]];
+      for (let i = w; i >= 0; i--) pts.push([x + i, surface(x + i) + 1.6]);
+      poly(shade(wall[0], wall[1], top, 18), pts);
+      const base: number[][] = [];
+      for (let i = 0; i <= w; i++) base.push([x + i, surface(x + i) - 1.2]);
+      for (let i = w; i >= 0; i--) base.push([x + i, surface(x + i) + 1.8]);
+      poly('#7a5a6b', base);
+      c.fillStyle = '#4a254030';
+      c.fillRect(x + w - 2.5, top, 2.5, 14);
+    };
+    const gable = (x: number, w: number, y: number, h: number, a: string, b: string): void => {
+      poly(shade(a, b, y - h, y), [[x - 2, y + 0.6], [x + w / 2, y - h], [x + w + 2, y + 0.6]]);
+      c.fillStyle = '#ffe2b04d';
+      c.beginPath();
+      c.moveTo(x - 2, y + 0.6);
+      c.lineTo(x + w / 2, y - h);
+      c.lineTo(x + w / 2, y - h + 1.1);
+      c.lineTo(x + 0.4, y + 0.6);
+      c.fill();
+    };
+    const door = (x: number, w: number, h: number): void => {
+      const y = surface(x + w / 2);
+      c.fillStyle = '#6a3b35';
+      c.beginPath();
+      c.roundRect(x, y - h, w, h, [w / 2, w / 2, 0, 0]);
+      c.fill();
+      c.fillStyle = '#e0a94e';
+      c.fillRect(x + w - 1.3, y - h * 0.45, 0.6, 0.6);
+    };
+
+    // Домик рыбака
+    c.fillStyle = '#8b4a3f';
+    c.fillRect(27, -16, 3.4, 9);
+    house(10, 23, -6, ['#fbe3bd', '#d8a884']);
+    gable(10, 23, -6, 12, '#d9825b', '#a8513f');
+    door(19.5, 4, 7.5);
+
+    // Мастерская стеклодува с большой трубой
+    poly(shade('#c9744d', '#8b4038', -30, 0), [[60, -28], [65, -28], [66.5, 0], [58.5, 0]]);
+    c.fillStyle = '#e0a94e';
+    c.fillRect(59.2, -29, 6.6, 1.6);
+    house(38, 25, -7, ['#e9b48a', '#b9735a']);
+    poly(shade('#7c5a92', '#543a6d', -16, -6), [[36, -6.4], [40, -15], [61, -15], [65, -6.4]]);
+    door(54.5, 5.5, 9);
+
+    // Кафе: низкое, с полосатым навесом
+    house(69, 23, -5, ['#fff0d2', '#dcae8b']);
+    poly('#8a4a55', [[67.5, -4.6], [70, -8.5], [91, -8.5], [93.5, -4.6]]);
+    for (let i = 0; i < 9; i++) {
+      c.fillStyle = i % 2 ? '#fff1da' : '#f0705a';
+      c.fillRect(68 + i * 2.8, -4.6, 2.8, 2.2);
+    }
+    door(78.2, 4, 8);
+
+    // Лавка фонарей: узкая и высокая
+    house(130, 14, -10, ['#f3c795', '#bf7f63']);
+    gable(130, 14, -10, 13, '#5b7f8c', '#36566a');
+
+    // Дом у моря
+    house(98, 22, -4, ['#fbdcc0', '#cf9a86']);
+    gable(98, 22, -4, 8, '#c9654f', '#963f3f');
+    door(107, 4, 7);
+
+    // Маяк
+    const f = surface(157) + 1.4;
+    poly(shade('#fff4de', '#d9a98f', -14, f), [[153.3, -12], [161.7, -12], [163.6, f], [151.4, f]]);
+    poly('#e0665a', [[152.9, -7], [162.1, -7], [162.8, -1.5], [152.2, -1.5]]);
+    poly('#e0665a', [[152.1, 4], [162.9, 4], [163.4, 9.5], [151.6, 9.5]]);
+    c.fillStyle = '#d9a441';
+    c.fillRect(152, -12.6, 11, 1.4);
+    c.fillStyle = '#4a3a58';
+    c.fillRect(153.8, -18.8, 7.4, 6.4);
+    gable(154, 7, -18.6, 6, '#d9825b', '#a8513f');
+
+    // Башня подъёмника
+    const s = surface(175) + 2;
+    c.strokeStyle = '#7a4a2c';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(168.5, s);
+    c.lineTo(171.5, -20);
+    c.lineTo(178, -20);
+    c.lineTo(179.3, s);
+    c.stroke();
+    c.lineWidth = 0.7;
+    for (let y = -14; y < 10; y += 8) {
+      c.beginPath();
+      c.moveTo(171, y);
+      c.lineTo(178.6, y + 8);
+      c.moveTo(178.4, y);
+      c.lineTo(170, y + 8);
+      c.stroke();
+    }
+    c.strokeStyle = '#d9a441';
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.arc(174.8, -22, 4.2, 0, 7);
+    c.stroke();
+    c.lineWidth = 0.5;
+    for (let a = 0; a < 6; a++) {
+      c.beginPath();
+      c.moveTo(174.8, -22);
+      c.lineTo(174.8 + 4 * Math.cos(a * 1.047), -22 + 4 * Math.sin(a * 1.047));
+      c.stroke();
+    }
+
+    // Тёмные окна: ждут стекла
+    for (const o of WINDOWS) {
+      c.fillStyle = '#3b2a48';
+      c.strokeStyle = '#7a4a3c';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      if (o.round) c.ellipse(o.x, o.y, o.w / 2, o.h / 2, 0, 0, 7);
+      else c.roundRect(o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, 1);
+      c.fill();
+      c.stroke();
+    }
+  });
+}
+
+/** Стекло окна: белое, цвет даёт игра. */
+export function paintPane(t: Phaser.Textures.TextureManager, i: number): string {
+  const o = WINDOWS[i];
+  return make(t, `pane_${i}`, o.w, o.h, (c) => {
+    c.fillStyle = '#fff';
+    c.beginPath();
+    if (o.round) c.ellipse(o.w / 2, o.h / 2, o.w / 2, o.h / 2, 0, 0, 7);
+    else c.roundRect(0, 0, o.w, o.h, 1);
+    c.fill();
+    c.fillStyle = '#0003';
+    c.fillRect(o.w / 2 - 0.25, 0, 0.5, o.h);
+    c.fillRect(0, o.h / 2 - 0.25, o.w, 0.5);
+  });
+}

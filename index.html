@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#2b2150" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Glassdeep</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23d9825b'/><path d='M11 7h10v3l3 12a3 3 0 0 1-3 4H11a3 3 0 0 1-3-4l3-12z' fill='%23fff1da'/><path d='M10 17h12l1.500 6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z' fill='%23ffc933'/></svg>" />
+  </head>
+  <body>
+    <div id="game">
+      <div id="hud">
+        <div id="depth" role="status" aria-label="Глубина"></div>
+        <div id="panel">
+          <button id="tide" type="button">Прилив</button>
+          <div id="shovel" role="progressbar" aria-label="Лопата" aria-valuemin="0" aria-valuemax="100">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff1da" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 4 11 13M17 3l4 4M7.500 10.500l6 6-3 3.500c-2 2-5.500 1.500-7 .500-1-1.500-1.500-5 .5-7z" />
+            </svg>
+            <div id="track"><div id="fill"></div></div>
+          </div>
+          <button id="map" type="button" aria-pressed="false">Весь мир</button>
+        </div>
+      </div>
+      <pre id="perf" hidden></pre>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
