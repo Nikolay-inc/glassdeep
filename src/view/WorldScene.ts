@@ -3,6 +3,7 @@ import { SECTIONS } from '../core/layouts';
 import { BRUSH, H, STEPS_PER_SECOND } from '../core/sand';
 import type { World, WorldEvent } from '../core/world';
 import { saveWorld } from '../storage';
+import type { Art } from './art';
 import { WorldCamera } from './camera';
 import { Controls } from './controls';
 import { Hud } from './hud';
@@ -21,6 +22,7 @@ export interface Start {
   world: World;
   cy: number | null;
   perf: boolean;
+  art: Art;
 }
 
 export class WorldScene extends Phaser.Scene {
