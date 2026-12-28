@@ -1,17 +1,10 @@
 /** Доска бригадира в городе: награда дня, три задания и спуск в штрек дня. */
 
-import { DRIFT_FROM, DRIFT_PRIZE, GIFTS, TASK_PRIZE, type Job, type Loot } from '../../core/rewards';
+import { DRIFT_FROM, DRIFT_PRIZE, GIFTS, TASK_PRIZE, type Loot } from '../../core/rewards';
 import { METRES, type World } from '../../core/world';
+import { t, tk } from '../../i18n';
 import type { Art } from '../art';
 import { button, icon, items, make } from './dom';
-
-const JOBS: Readonly<Record<Job, string>> = {
-  mine: 'Пройти два участка',
-  clean: 'Выплавить чисто, без сора',
-  till: 'Дважды забрать монеты у домов',
-  ship: 'Отправить поезд',
-  drift: 'Пройти штрек дня',
-};
 
 /** Ждёт ли что-то игрока на доске. */
 export const waits = (w: World): boolean => (w.day > 0 && !w.gifted) || w.tasks.some((_, i) => w.due(i));
@@ -31,7 +24,7 @@ export class Board {
     this.box.id = 'board';
     this.box.hidden = true;
     this.box.setAttribute('role', 'dialog');
-    this.box.setAttribute('aria-label', 'Доска бригадира');
+    this.box.setAttribute('aria-label', t('tag_board'));
     document.getElementById('game')!.insertBefore(this.box, document.getElementById('mine-hud'));
   }
 
@@ -84,12 +77,12 @@ export class Board {
       slot.classList.toggle('ready', ready);
       row.append(slot);
     });
-    return this.case('Награда дня', world.gifted ? 'Следующая завтра' : 'Забирай', row);
+    return this.case(t('board_gift'), t(world.gifted ? 'board_tomorrow' : 'board_take'), row);
   }
 
   private jobs(): HTMLElement {
     const { world } = this;
-    const rows = world.tasks.map((t, i) => {
+    const rows = world.tasks.map((job, i) => {
       const due = world.due(i);
       const pay = button(due ? 'pay ready' : 'pay', (b) => {
         const y = this.at(b);
@@ -97,20 +90,20 @@ export class Board {
         if (!coins) return;
         this.host.gain({ coins }, y);
         this.fill();
-      }, ...(t.paid ? ['Готово'] : this.loot({ coins: TASK_PRIZE[t.job] })));
+      }, ...(job.paid ? [t('board_done')] : this.loot({ coins: TASK_PRIZE[job.job] })));
       pay.disabled = !due;
-      return make('div', t.paid ? 'job past' : 'job', make('p', '', JOBS[t.job]), make('small', '', `${t.got}/${t.need}`), pay);
+      return make('div', job.paid ? 'job past' : 'job', make('p', '', tk(`job_${job.job}`)), make('small', '', `${job.got}/${job.need}`), pay);
     });
-    return this.case('Наряд на сегодня', `${world.tasks.filter((t) => t.got >= t.need).length}/${rows.length}`, ...rows);
+    return this.case(t('board_jobs'), `${world.tasks.filter((j) => j.got >= j.need).length}/${rows.length}`, ...rows);
   }
 
   private drift(): HTMLElement {
     const { world } = this;
     const open = world.current + 1 >= DRIFT_FROM;
-    const text = !open ? `Откроется на ${(DRIFT_FROM - 1) * METRES} м` : world.drifts ? 'Один участок на всех, каждый день новый' : 'Сегодня пройден, завтра будет новый';
+    const text = !open ? t('board_opens', { n: (DRIFT_FROM - 1) * METRES }) : t(world.drifts ? 'board_new' : 'board_passed');
     const inside: Node[] = [make('p', open ? '' : 'dim', text)];
-    if (world.drifts) inside.push(button('go', () => this.host.drift(), 'Спуститься'));
-    const box = this.case('Штрек дня', '', ...inside);
+    if (world.drifts) inside.push(button('go', () => this.host.drift(), t('board_go')));
+    const box = this.case(t('board_drift'), '', ...inside);
     if (open) box.querySelector('header span')!.replaceChildren(...this.loot({ coins: DRIFT_PRIZE }));
     return box;
   }

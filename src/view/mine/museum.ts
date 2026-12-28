@@ -1,8 +1,9 @@
 /** Музей: четыре витрины по шесть находок. Чего ещё нет, стоит тёмным силуэтом. За полный набор — награда. */
 
-import { FINDS, SETS } from '../../core/finds';
+import { SETS } from '../../core/finds';
 import { SET_PRIZE } from '../../core/town';
 import type { World } from '../../core/world';
+import { t, tk } from '../../i18n';
 import type { Art } from '../art';
 
 const el = (tag: string, kind: string, ...inside: (Node | string)[]): HTMLElement => {
@@ -22,7 +23,7 @@ export class Museum {
     this.box.id = 'museum';
     this.box.hidden = true;
     this.box.setAttribute('role', 'dialog');
-    this.box.setAttribute('aria-label', 'Музей');
+    this.box.setAttribute('aria-label', t('b_museum'));
     document.getElementById('game')!.insertBefore(this.box, document.getElementById('mine-hud'));
   }
 
@@ -44,10 +45,10 @@ export class Museum {
   private fill(): void {
     const found = new Set(this.world.finds);
     this.box.replaceChildren(
-      ...SETS.map(({ id, name, items }, s) => {
+      ...SETS.map(({ id, items }, s) => {
         const have = items.filter((_, i) => found.has(`${id}_${i + 1}`)).length;
         const shelf = el('div', 'shelf', ...items.map((_, i) => this.item(`${id}_${i + 1}`, found.has(`${id}_${i + 1}`))));
-        const case_ = el('section', 'case', el('header', '', el('b', '', name), el('span', '', `${have}/${items.length}`)), shelf, this.note(s, have, items.length, id));
+        const case_ = el('section', 'case', el('header', '', el('b', '', tk(`kit_${id}`)), el('span', '', `${have}/${items.length}`)), shelf, this.note(s, have, items.length, id));
         if (have === items.length) case_.classList.add('full');
         return case_;
       }),
@@ -59,7 +60,7 @@ export class Museum {
     root.type = 'button';
     root.className = found ? 'item' : 'item empty';
     root.classList.toggle('picked', this.picked === of);
-    root.setAttribute('aria-label', found ? FINDS.get(of)! : 'Ещё не найдено');
+    root.setAttribute('aria-label', found ? tk(`find_${of}`) : t('mus_none'));
     const image = this.art.image(of)?.cloneNode() as HTMLImageElement | undefined;
     if (image) {
       image.alt = '';
@@ -76,7 +77,7 @@ export class Museum {
   /** Строка под полкой: имя выбранной вещи или награда за набор. */
   private note(set: number, have: number, all: number, id: string): HTMLElement {
     if (have === all && !this.world.claimed.includes(set)) {
-      const b = el('button', 'tag prize', 'Забрать награду ') as HTMLButtonElement;
+      const b = el('button', 'tag prize', `${t('mus_claim')} `) as HTMLButtonElement;
       b.type = 'button';
       b.dataset.lot = 'ready';
       const coin = this.art.image('ic_coin')?.cloneNode() as HTMLImageElement | undefined;
@@ -93,7 +94,7 @@ export class Museum {
       });
       return b;
     }
-    if (this.picked?.startsWith(id)) return el('p', '', this.world.finds.includes(this.picked) ? FINDS.get(this.picked)! : 'Ещё лежит в породе');
-    return el('p', 'dim', have === all ? 'Набор собран' : `Осталось найти: ${all - have}`);
+    if (this.picked?.startsWith(id)) return el('p', '', this.world.finds.includes(this.picked) ? tk(`find_${this.picked}`) : t('mus_buried'));
+    return el('p', 'dim', have === all ? t('mus_full') : t('mus_left', { n: all - have }));
   }
 }

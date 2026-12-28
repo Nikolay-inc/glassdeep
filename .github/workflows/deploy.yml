@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Номер сборки — число коммитов, для него нужна вся история.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,7 +29,12 @@ jobs:
       - run: npm ci
       # Перед деплоем: тесты, проверка типов и сборка. Упадёт что-то — деплоя не будет.
       - run: npm test
+      - run: npm run i18n-check
       - run: npm run build
+        env:
+          # Публичные ключи облака из Variables репозитория. Их нет — мир хранится только на устройстве.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/configure-pages@v5
         if: github.ref == 'refs/heads/main'
       - uses: actions/upload-pages-artifact@v3

@@ -6,19 +6,16 @@ import './style.css';
 import Phaser from 'phaser';
 import { LAB_PLAN } from './core/mine';
 import { World } from './core/world';
+import { Account } from './cloud/account';
+import { openDisk } from './disk';
+import { isLang, loadLang, setLocale, systemLang } from './i18n';
+import { watchApp } from './lifecycle';
+import { loadSettings } from './settings';
 import { clearWorld, loadWorld, saveWorld } from './storage';
 import { loadArt } from './view/art';
 import { MineScene } from './view/MineScene';
 
 const params = new URLSearchParams(location.search);
-
-// ?new=1 — начать мир заново, например для следующего участника теста.
-// Из адреса сразу убираем, иначе мир сбрасывался бы при каждой перезагрузке.
-if (params.has('new')) {
-  clearWorld();
-  params.delete('new');
-  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''));
-}
 
 const config = (scene: Phaser.Scene): Phaser.Types.Core.GameConfig => ({
   type: Phaser.WEBGL,
@@ -27,7 +24,7 @@ const config = (scene: Phaser.Scene): Phaser.Types.Core.GameConfig => ({
   banner: false,
   scale: { mode: Phaser.Scale.EXPAND, width: 1080, height: 1920 },
   render: { antialiasGL: false, powerPreference: 'high-performance' },
-  // Касания обрабатывают сами сцены, звука в прототипе нет.
+  // Касания обрабатывает сама сцена, звук синтезирует sound.ts.
   input: { mouse: false, touch: false, keyboard: false },
   audio: { noAudio: true },
   scene,
@@ -35,6 +32,19 @@ const config = (scene: Phaser.Scene): Phaser.Types.Core.GameConfig => ({
 
 /** ?lab=1 — стенд: один участок со всеми материалами и переключатели картинки. */
 async function begin(): Promise<void> {
+  await openDisk();
+  // ?new=1 — начать мир заново, например для следующего участника теста.
+  // Из адреса сразу убираем, иначе мир сбрасывался бы при каждой перезагрузке.
+  if (params.has('new')) {
+    clearWorld();
+    params.delete('new');
+    history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''));
+  }
+  // ?lang=en — язык на один раз, qps — псевдо-язык для проверки вёрстки.
+  const asked = params.get('lang');
+  const lang = asked === 'qps' || isLang(asked) ? asked : (loadSettings().lang ?? systemLang());
+  await loadLang(lang).catch(() => undefined);
+  setLocale(lang);
   const lab = params.has('lab');
   document.body.classList.toggle('lab', lab);
   // ?at=19 — посмотреть участок 19. Свой мир при этом не трогаем: ничего не читаем и не сохраняем.
@@ -48,8 +58,13 @@ async function begin(): Promise<void> {
   if (params.has('rec') && !saved) world.record = [];
   const perf = params.get('perf') === '1';
   const seen = new Set(saved?.seen);
-  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, seen, save: (cy) => void (guest || saveWorld(world, cy, seen)) });
+  const save = (cy: number): void => {
+    if (!guest && saveWorld(world, cy, seen)) Account.touch();
+  };
+  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, seen, save, version: `Glassdeep ${__VERSION__}`, onAway: () => void Account.flush() });
   const game = new Phaser.Game(config(scene));
+  watchApp(scene, world);
+  if (!guest) void Account.init().catch(() => undefined);
   if (lab || perf || world.record) Object.assign(window, { glassdeep: { world, scene, game } });
 }
 

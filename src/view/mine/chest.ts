@@ -2,6 +2,7 @@
 
 import { CHEST_EVERY, type Loot } from '../../core/rewards';
 import { METRES, type World } from '../../core/world';
+import { t } from '../../i18n';
 import type { Art } from '../art';
 import { button, icon, items, make } from './dom';
 
@@ -31,7 +32,7 @@ export class Chest {
   offer(): void {
     const n = this.world.chest;
     if (n < 0 || this.shown) return;
-    this.box.replaceChildren(make('div', 'chest-glow'), ...icon(this.art, 'thing_6'), make('b', '', `${(n + 1) * CHEST_EVERY * METRES} метров`), make('small', '', 'Тапни, чтобы открыть'));
+    this.box.replaceChildren(make('div', 'chest-glow'), ...icon(this.art, 'thing_6'), make('b', '', t('chest_depth', { n: (n + 1) * CHEST_EVERY * METRES })), make('small', '', t('chest_open')));
     this.box.className = '';
     this.box.hidden = false;
   }

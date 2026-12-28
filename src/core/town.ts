@@ -8,25 +8,24 @@ export type Price = Partial<Record<Material, number>>;
 export interface Building {
   /** Имя картинки без b_. */
   id: string;
-  name: string;
   /** Участок, считая с единицы, на котором постройка открывается. */
   from: number;
   price: Price;
 }
 
 export const BUILDINGS: readonly Building[] = [
-  { id: 'house', name: 'Дом шахтёра', from: 2, price: { quartz: 4 } },
-  { id: 'canteen', name: 'Столовая', from: 5, price: { quartz: 10 } },
-  { id: 'workshop', name: 'Мастерская', from: 9, price: { quartz: 18 } },
-  { id: 'store', name: 'Лавка', from: 14, price: { quartz: 28 } },
-  { id: 'station', name: 'Вокзал', from: 18, price: { quartz: 26 } },
-  { id: 'forge', name: 'Кузница', from: 23, price: { iron: 14 } },
-  { id: 'watertower', name: 'Водонапорная башня', from: 28, price: { quartz: 14, iron: 22 } },
-  { id: 'bank', name: 'Банк', from: 33, price: { quartz: 16, iron: 24 } },
-  { id: 'school', name: 'Школа', from: 39, price: { quartz: 14, copper: 10 } },
-  { id: 'museum', name: 'Музей', from: 44, price: { iron: 22, copper: 20 } },
-  { id: 'power', name: 'Электростанция', from: 49, price: { iron: 16, copper: 20 } },
-  { id: 'headframe', name: 'Большой копёр', from: 54, price: { iron: 12, copper: 22 } },
+  { id: 'house', from: 2, price: { quartz: 4 } },
+  { id: 'canteen', from: 5, price: { quartz: 10 } },
+  { id: 'workshop', from: 9, price: { quartz: 18 } },
+  { id: 'store', from: 14, price: { quartz: 28 } },
+  { id: 'station', from: 18, price: { quartz: 26 } },
+  { id: 'forge', from: 23, price: { iron: 14 } },
+  { id: 'watertower', from: 28, price: { quartz: 14, iron: 22 } },
+  { id: 'bank', from: 33, price: { quartz: 16, iron: 24 } },
+  { id: 'school', from: 39, price: { quartz: 14, copper: 10 } },
+  { id: 'museum', from: 44, price: { iron: 22, copper: 20 } },
+  { id: 'power', from: 49, price: { iron: 16, copper: 20 } },
+  { id: 'headframe', from: 54, price: { iron: 12, copper: 22 } },
 ];
 
 const place = (id: string): number => BUILDINGS.findIndex((b) => b.id === id);
@@ -90,7 +89,7 @@ export const SET_PRIZE = 100;
 
 /** Инструменты за монеты. from — с какого участка их продают. */
 export const TOOLS = {
-  prop: { name: 'Крепь', from: 9, price: 80 },
-  charge: { name: 'Динамит', from: 19, price: 120 },
-  pick: { name: 'Крепкая кирка', from: 12, price: 100 },
+  prop: { from: 9, price: 80 },
+  charge: { from: 19, price: 120 },
+  pick: { from: 12, price: 100 },
 } as const;

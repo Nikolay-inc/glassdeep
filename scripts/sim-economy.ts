@@ -160,8 +160,8 @@ if (one !== null) {
     BUILDINGS.forEach((b, i) => {
       const late = nine((l) => l.late[i]);
       const bad = late > LATE[hand];
-      if (bad) wrong.push(`${name}: ${b.name} — ${late === Infinity ? 'не построена' : `опоздала на ${late}`}`);
-      console.log(`  ${b.name.padEnd(22)} ${String(b.from).padStart(5)} ${(late === Infinity ? 'нет' : String(late)).padStart(9)}${bad ? '  !' : ''}`);
+      if (bad) wrong.push(`${name}: ${b.id} — ${late === Infinity ? 'не построена' : `опоздала на ${late}`}`);
+      console.log(`  ${b.id.padEnd(22)} ${String(b.from).padStart(5)} ${(late === Infinity ? 'нет' : String(late)).padStart(9)}${bad ? '  !' : ''}`);
     });
     const [one] = lives;
     console.log('  день  участок  монеты  построек');

@@ -502,7 +502,8 @@ body {
 
 /* Музей: дощатая стена, на ней четыре витрины с лампой сверху. */
 #museum,
-#board {
+#board,
+#options {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -518,7 +519,8 @@ body {
 }
 
 #museum[hidden],
-#board[hidden] {
+#board[hidden],
+#options[hidden] {
   display: none;
 }
 
@@ -725,7 +727,291 @@ body {
   font-size: 5cqw;
 }
 
-/* Инструменты: две кнопки слева от глубины и одна справа. */
+/* Настройки и аккаунт. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1cqw;
+  margin: 1.6cqw 0 1cqw;
+  text-align: center;
+}
+
+.facts b {
+  display: block;
+  font-size: 5.4cqw;
+}
+
+.facts small {
+  font-size: 3.4cqw;
+  opacity: 0.7;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3cqw;
+  min-height: 13cqw;
+  border-top: 0.3cqw solid #7a543066;
+  font-size: 4.4cqw;
+}
+
+header + .row {
+  margin-top: 1.4cqw;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 17cqw;
+  height: 9cqw;
+  padding: 0;
+  border: 0.6cqw solid #6d4a26;
+  border-radius: 5cqw;
+  background: #120b07;
+  cursor: pointer;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 0.5cqw;
+  left: 0.6cqw;
+  width: 6.8cqw;
+  height: 6.8cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #b9aa95, #5a4f44);
+  transition: transform 0.15s;
+}
+
+.switch[aria-checked='true'] {
+  border-color: #ffc864;
+  background: linear-gradient(#a8671a, #6b3f10);
+}
+
+.switch[aria-checked='true']::after {
+  background: radial-gradient(circle at 35% 30%, #fff3c4, #e2a53c 70%);
+  transform: translateX(7.8cqw);
+}
+
+.row select {
+  max-width: 52cqw;
+  min-height: 10cqw;
+  padding: 0 2.4cqw;
+  border: 0.5cqw solid #6d4a26;
+  border-radius: 1.6cqw;
+  background: #1b110a;
+  color: inherit;
+  font: inherit;
+}
+
+.case .refusal:empty {
+  display: none;
+}
+
+.version {
+  margin: 0;
+  font-size: 3.2cqw;
+  text-align: center;
+  opacity: 0.55;
+}
+
+#account {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: calc(5cqw + env(safe-area-inset-top)) 4cqw calc(5cqw + env(safe-area-inset-bottom));
+  background: #0a0604d9;
+}
+
+#account[hidden] {
+  display: none;
+}
+
+#account .case {
+  padding: 3cqw 4cqw 4cqw;
+}
+
+#account header {
+  align-items: center;
+  font-size: 5.4cqw;
+}
+
+#account p {
+  font-size: 4cqw;
+  line-height: 1.3;
+}
+
+#account small {
+  display: block;
+  margin-top: 1.4cqw;
+  font-size: 3.5cqw;
+  opacity: 0.7;
+}
+
+.shut {
+  width: 11cqw;
+  height: 11cqw;
+  margin: -1.4cqw -2cqw -1.4cqw 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 8cqw;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1cqw;
+  margin-top: 3cqw;
+  padding: 0.8cqw;
+  border-radius: 2cqw;
+  background: #120b07;
+}
+
+.tabs button {
+  min-height: 11cqw;
+  border: 0;
+  border-radius: 1.4cqw;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 4.2cqw;
+  cursor: pointer;
+}
+
+.tabs [aria-selected='true'] {
+  background: linear-gradient(#7a4f1a, #51310f);
+}
+
+.field {
+  position: relative;
+  display: block;
+  margin-top: 2.4cqw;
+}
+
+.field span {
+  display: block;
+  margin-bottom: 1cqw;
+  font-size: 3.7cqw;
+  opacity: 0.8;
+}
+
+/* Мельче 16 пикселей Safari на iPhone приближает страницу при вводе. */
+.field input {
+  width: 100%;
+  min-height: 12cqw;
+  padding: 0 3cqw;
+  border: 0.5cqw solid #8f6a35;
+  border-radius: 1.6cqw;
+  background: #120b07;
+  color: #fff1da;
+  font: 800 max(16px, 4.4cqw) / 1.2 Nunito, system-ui, sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field input[type='password'],
+.field input[name='password'],
+.field input[name='again'] {
+  padding-right: 27cqw;
+}
+
+.eye {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 24cqw;
+  height: 12cqw;
+  border: 0;
+  background: none;
+  color: #e2ae54;
+  font: inherit;
+  font-size: 3.6cqw;
+  cursor: pointer;
+}
+
+.go.quiet {
+  border-color: #6d4a26;
+  background: #1b110acc;
+  animation: none;
+}
+
+.go.danger {
+  border-color: #d8402a;
+  background: linear-gradient(#8a2418, #5e1610);
+  animation: none;
+}
+
+#account .go {
+  width: 100%;
+  margin-top: 3cqw;
+}
+
+.go:disabled {
+  opacity: 0.55;
+  animation: none;
+}
+
+#account .note {
+  min-height: 1.3em;
+  margin-top: 2.4cqw;
+  color: #ff9a84;
+}
+
+#account .note.ok {
+  color: #b6e08a;
+}
+
+.link {
+  display: block;
+  margin: 2cqw auto 0;
+  min-height: 10cqw;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 3.8cqw;
+  text-decoration: underline;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+#gear {
+  position: absolute;
+  top: calc(2.5cqw + env(safe-area-inset-top));
+  right: 2.5cqw;
+  display: grid;
+  place-items: center;
+  width: 12cqw;
+  height: 12.4cqw;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#gear svg {
+  width: 9.4cqw;
+  fill: #d9a441;
+  filter: drop-shadow(0 0.6cqw 0.6cqw #000c);
+}
+
+#gear .hole {
+  fill: #241a12;
+}
+
+#mine-hud.mapped #gear {
+  display: none;
+}
+
+/* Инструменты: две кнопки слева от глубины и одна справа, за ней шестерня. */
 #tools {
   position: absolute;
   inset: 0;
@@ -769,7 +1055,7 @@ body {
 }
 
 #tools .charge {
-  right: 2.5cqw;
+  right: 15.5cqw;
 }
 
 #tools .tool > .icon {

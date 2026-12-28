@@ -3,7 +3,8 @@
 import { FINDS, SETS } from '../../core/finds';
 import { BUILDINGS, INCOME, MUSEUM, type Price } from '../../core/town';
 import type { Material } from '../../core/materials';
-import type { World } from '../../core/world';
+import { METRES, type World } from '../../core/world';
+import { t, tk } from '../../i18n';
 import type { Art } from '../art';
 import { BOARD_FROM } from '../../core/rewards';
 import { waits } from './board';
@@ -46,11 +47,11 @@ export class Tags {
 
   constructor(private readonly world: World, private readonly art: Art, act: Actions) {
     this.box.id = 'tags';
-    this.lots = BUILDINGS.map((b, i) => this.tag('tag iron', b.name, () => act.build(i)));
-    for (const i of Object.keys(INCOME).map(Number)) this.tills.set(i, this.tag('tag till', `Забрать монеты: ${BUILDINGS[i].name}`, () => act.collect(i, this.at[i].x, this.at[i].y)));
-    this.museum = this.tag('tag iron', 'Музей', act.museum);
-    this.board = this.tag('tag iron', 'Доска бригадира', act.board);
-    this.orders = [0, 1].map((k) => this.tag('tag iron order', 'Отправить поезд', () => act.ship(k, this.at[STATION].x, this.at[STATION].y + 0.1)));
+    this.lots = BUILDINGS.map((b, i) => this.tag('tag iron', tk(`b_${b.id}`), () => act.build(i)));
+    for (const i of Object.keys(INCOME).map(Number)) this.tills.set(i, this.tag('tag till', t('tag_collect', { what: tk(`b_${BUILDINGS[i].id}`) }), () => act.collect(i, this.at[i].x, this.at[i].y)));
+    this.museum = this.tag('tag iron', t('b_museum'), act.museum);
+    this.board = this.tag('tag iron', t('tag_board'), act.board);
+    this.orders = [0, 1].map((k) => this.tag('tag iron order', t('tag_ship'), () => act.ship(k, this.at[STATION].x, this.at[STATION].y + 0.1)));
     document.getElementById('game')!.insertBefore(this.box, document.getElementById('mine-hud'));
   }
 
@@ -90,7 +91,7 @@ export class Tags {
       this.put(tag, lot === 'ready' || lot === 'poor' || i === next, spot, `${lot}/${metals.map((of) => world.stock[of] ?? 0)}`, () => {
         tag.root.disabled = lot !== 'ready';
         tag.root.dataset.lot = lot;
-        return [this.title(BUILDINGS[i].name), lot === 'closed' ? this.line(`откроется на ${(BUILDINGS[i].from - 1) * 25} м`) : this.price(price, lot === 'ready')];
+        return [this.title(tk(`b_${BUILDINGS[i].id}`)), lot === 'closed' ? this.line(t('tag_opens', { n: (BUILDINGS[i].from - 1) * METRES })) : this.price(price, lot === 'ready')];
       });
     });
     for (const [i, tag] of this.tills) {
@@ -103,13 +104,13 @@ export class Tags {
     const prize = SETS.some((_, i) => world.prize(i));
     this.put(this.museum, world.lot(MUSEUM) === 'built', at[MUSEUM], `${world.finds.length}${prize}`, () => {
       this.museum.root.dataset.lot = prize ? 'ready' : 'open';
-      return [this.title('Музей'), this.line(prize ? 'набор собран' : `${world.finds.length} из ${FINDS.size}`)];
+      return [this.title(t('b_museum')), this.line(prize ? t('tag_set') : t('tag_of', { n: world.finds.length, all: FINDS.size }))];
     });
-    const done = world.tasks.filter((t) => t.got >= t.need).length;
+    const done = world.tasks.filter((j) => j.got >= j.need).length;
     const call = waits(world);
     this.put(this.board, world.day > 0 && world.current + 1 >= BOARD_FROM, man, `${call}${done}/${world.tasks.length}`, () => {
       this.board.root.dataset.lot = call ? 'ready' : 'open';
-      return [this.title('Наряд'), this.line(world.gifted ? `${done}/${world.tasks.length}` : 'награда дня')];
+      return [this.title(t('tag_jobs')), this.line(world.gifted ? `${done}/${world.tasks.length}` : t('tag_gift'))];
     });
     let up = 0;
     this.orders.forEach((tag, k) => {
@@ -120,8 +121,8 @@ export class Tags {
         const full = !!o && o.got >= o.need;
         tag.root.disabled = !full;
         tag.root.dataset.lot = full ? 'ready' : o ? 'poor' : 'closed';
-        if (!o) return [this.line(`Поезд через ${wait} мин`)];
-        return [this.title(full ? 'Отправить поезд' : 'Заказ: выплавить'), this.line(...this.icon(`ingot_${INGOT[o.of]}`), `${o.got}/${o.need}`, '→', ...this.icon('ic_coin'), `${o.pay}`)];
+        if (!o) return [this.line(t('tag_train', { n: wait }))];
+        return [this.title(t(full ? 'tag_ship' : 'tag_order')), this.line(...this.icon(`ingot_${INGOT[o.of]}`), `${o.got}/${o.need}`, '→', ...this.icon('ic_coin'), `${o.pay}`)];
       });
     });
   }

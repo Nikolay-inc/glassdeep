@@ -48,7 +48,7 @@ describe('город', () => {
       // Последняя постройка ждёт и слитков последнего участка.
       for (const b of BUILDINGS.filter((x) => x.from === i + 1)) {
         for (const [of, n] of Object.entries(b.price)) spent[of] = (spent[of] ?? 0) + n;
-        for (const [of, n] of Object.entries(spent)) expect(got[of], `${b.name}: ${of}`).toBeGreaterThanOrEqual(n);
+        for (const [of, n] of Object.entries(spent)) expect(got[of], `${b.id}: ${of}`).toBeGreaterThanOrEqual(n);
       }
       for (const { of, n } of promise(plan)) got[of] = (got[of] ?? 0) + n;
     });

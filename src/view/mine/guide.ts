@@ -5,6 +5,7 @@ import { ROWS, type MineEvent, type MineSection, type Point } from '../../core/m
 import { BOARD_FROM } from '../../core/rewards';
 import { BUILDINGS } from '../../core/town';
 import type { World } from '../../core/world';
+import { t, tk, type StringKey } from '../../i18n';
 import { artUrl, type Art } from '../art';
 
 /** Сколько ждать, сколько кирка едет и сколько отдыхает, секунды. Со школой и после обвалов ждём дольше: пусть сперва подумает. */
@@ -16,29 +17,29 @@ const STATION = BUILDINGS.findIndex((b) => b.id === 'station');
 
 interface Lesson {
   /** Фраза при спуске на участок. */
-  start?: string;
+  start?: StringKey;
   /** Фразы к шагам решения: номер шага → что сказать, когда до него дошло. Рука показывает только эти шаги. */
-  steps?: Record<number, string>;
+  steps?: Record<number, StringKey>;
 }
 
 /** Участок, считая с единицы → чему он учит. */
 export const LESSONS: Readonly<Record<number, Lesson>> = {
-  1: { steps: { 0: 'Веди пальцем от песка прямо в бункер' } },
-  2: { steps: { 0: 'Сперва уголь в топку: без огня не плавится', 1: 'Теперь песок в свой бункер' } },
-  3: { steps: { 0: 'Валун кирке не по зубам. Обойди', 1: 'И уголь туда же, в топку' } },
-  4: { start: 'Видишь, блестит? Там что-то лежит' },
-  6: { start: 'Три бункера. Смотри, кому что сыпать' },
-  10: { steps: { 2: 'Руда легла на люк. Тапни по нему' } },
-  19: { start: 'Пошло железо!', steps: { 2: 'Плиту не прокопать. Тапни по динамиту' } },
-  28: { start: 'Разделитель сыплет поровну. Сперва пророй оба выхода' },
-  37: { start: 'Чёрный пласт берёт только динамит', steps: { 1: 'Тапни по динамиту и смотри' } },
-  46: { start: 'Варим сталь: сперва уголь, сверху железо' },
+  1: { steps: { 0: 'say_dig' } },
+  2: { steps: { 0: 'say_coal', 1: 'say_sand' } },
+  3: { steps: { 0: 'say_boulder', 1: 'say_coal2' } },
+  4: { start: 'say_glint' },
+  6: { start: 'say_three' },
+  10: { steps: { 2: 'say_hatch' } },
+  19: { start: 'say_iron', steps: { 2: 'say_slab' } },
+  28: { start: 'say_split' },
+  37: { start: 'say_black', steps: { 1: 'say_boom' } },
+  46: { start: 'say_steel' },
 };
 
-const FAILS: Record<string, string> = {
-  short: 'Руды не хватило. Попробуй ещё раз',
-  spoiled: 'В бункер попало чужое. Давай заново',
-  pick: 'Кирка сломалась. Копай короче',
+const FAILS: Record<string, StringKey> = {
+  short: 'say_short',
+  spoiled: 'say_spoiled',
+  pick: 'say_broke',
 };
 
 export interface Hint {
@@ -114,10 +115,10 @@ export class Guide {
     if (e.type === 'fail') {
       this.falls++;
       const line = FAILS[s.reason];
-      if (line) this.say(line, 3.5);
+      if (line) this.say(t(line), 3.5);
     }
     if (e.type === 'melt' || e.type === 'find') this.hush();
-    if (e.type === 'done' && e.first) this.once('ingot', 'Есть первое стекло!', 2.6);
+    if (e.type === 'done' && e.first) this.once('ingot', t('say_ingot'), 2.6);
   }
 
   update(dt: number, at: Scene): void {
@@ -140,23 +141,23 @@ export class Guide {
   private mine(s: MineSection, at: Scene): void {
     const n = s.index + 1;
     if (this.left > 0 || at.digging) return;
-    if (this.world.drift) return void this.once('drift', 'Это штрек дня. Он сегодня один на всех');
-    if (LESSONS[n]?.start && this.once(`s${n}`, LESSONS[n].start!)) return;
+    if (this.world.drift) return void this.once('drift', t('say_drift'));
+    if (LESSONS[n]?.start && this.once(`s${n}`, t(LESSONS[n].start!))) return;
     // Первый дом строят сразу, туда ведёт камера. Про остальные бригадир напоминает по одному разу.
     const ready = BUILDINGS.findIndex((_, i) => i > 0 && this.world.lot(i) === 'ready');
-    if (s.dug === 0 && this.world.sells('prop') && this.once('prop', 'Мастерская делает крепи: вон, в углу. Перекроют любой ход')) return;
-    if (ready > 0 && s.dug === 0) this.once(`ready${ready}`, ready === 1 ? 'Хватает на столовую. Жми «Вся шахта», там город' : `Наверху можно строить: ${BUILDINGS[ready].name.toLowerCase()}`);
+    if (s.dug === 0 && this.world.sells('prop') && this.once('prop', t('say_prop'))) return;
+    if (ready > 0 && s.dug === 0) this.once(`ready${ready}`, ready === 1 ? t('say_canteen', { map: t('ui_map') }) : t('say_ready', { what: tk(`b_${BUILDINGS[ready].id}`) }));
   }
 
   /** В городе: первая касса, первый поезд, длинная улица. */
   private town(): void {
     const { world } = this;
     if (this.left > 0) return;
-    if (world.lot(0) === 'ready') return void this.once('house', 'Стекла как раз на дом. Строй!', 60);
-    if (world.berths.some((b) => 'order' in b) && this.once('order', 'Поезд ждёт слитков. Наплавим — заплатят')) return;
-    if (world.till(0).full >= 0.12 && this.once('till', 'Дома копят монеты. Забирай!')) return;
-    if (world.day && !world.gifted && world.current + 1 >= BOARD_FROM && this.once('board', 'Загляни на мою доску: там награда и наряд')) return;
-    if (world.built.length >= 2 && !world.built.includes(STATION)) this.once('stroll', 'Веди пальцем вбок: улица длинная');
+    if (world.lot(0) === 'ready') return void this.once('house', t('say_house'), 60);
+    if (world.berths.some((b) => 'order' in b) && this.once('order', t('say_order'))) return;
+    if (world.till(0).full >= 0.12 && this.once('till', t('say_till'))) return;
+    if (world.day && !world.gifted && world.current + 1 >= BOARD_FROM && this.once('board', t('say_board'))) return;
+    if (world.built.length >= 2 && !world.built.includes(STATION)) this.once('stroll', t('say_stroll'));
   }
 
   /** Рука в породе: ведёт по ходу или стучит по устройству. */
@@ -175,16 +176,16 @@ export class Guide {
     const tap = 'tap' in next.step;
     // Тап показываем, только когда всё улеглось: иначе руда посыплется мимо.
     if (this.idle < wait || (tap && s.grid.moved > 2)) return;
-    if (line && this.left <= 0) this.say(line, 4);
+    if (line && this.left <= 0) this.say(t(line), 4);
     const y0 = s.index * ROWS;
     const move = tap ? TIME.tap : TIME.move;
-    const t = (this.idle - wait) % (move + TIME.pause);
-    if (t > move) return;
-    const alpha = Math.min(1, t * 4, (move - t) * 4);
+    const phase = (this.idle - wait) % (move + TIME.pause);
+    if (phase > move) return;
+    const alpha = Math.min(1, phase * 4, (move - phase) * 4);
     if ('tap' in next.step) {
       const d = s.plan.devices![next.step.tap];
       // Замах, удар и круг от него.
-      const k = t / move;
+      const k = phase / move;
       const lift = k < 0.45 ? 9 * (1 - (k / 0.45) ** 3) : 9 * Math.min(1, (k - 0.45) * 1.6);
       this.hint = { x: d.cx + lift * 0.5, y: y0 + d.y + 2 - lift, alpha, trail: [], ring: Math.max(0, (k - 0.42) / 0.58) };
       return;
@@ -198,7 +199,7 @@ export class Guide {
       const q = Math.min(1, way / spans[i]);
       return [ax + (bx - ax) * q, y0 + ay + (by - ay) * q];
     };
-    const k = t / move;
+    const k = phase / move;
     const gone = k * k * (3 - 2 * k) * spans.reduce((a, b) => a + b, 0);
     const [x, y] = on(gone);
     this.hint = { x, y, alpha, trail: Array.from({ length: Math.floor(gone / TIME.step) }, (_, i) => on(i * TIME.step)), ring: 0 };

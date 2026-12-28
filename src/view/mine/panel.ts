@@ -1,6 +1,8 @@
 /** Панель из железа и латуни: глубина сверху, внизу «Обвал», прочность кирки и «Вся шахта». */
 
+import { t } from '../../i18n';
 import { ART, artUrl, type Art } from '../art';
+import { fit } from './dom';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, ...inside: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -8,6 +10,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, ...inside
   e.append(...inside);
   return e;
 };
+
+/** Шестерня: восемь зубьев и отверстие. */
+const GEAR = `<svg viewBox="-12 -12 24 24" aria-hidden="true">${[0, 45, 90, 135].map((a) => `<rect x="-2.2" y="-10.5" width="4.4" height="21" rx="1" transform="rotate(${a})"/>`).join('')}<circle r="7.4"/><circle class="hole" r="3.1"/></svg>`;
 
 export class Panel {
   private readonly depth = el('span', 'mine-depth-value');
@@ -20,14 +25,13 @@ export class Panel {
   private shown = '';
   private left = '';
 
-  constructor(private readonly art: Art, onCollapse: () => void, onMap: () => void) {
+  constructor(private readonly art: Art, onCollapse: () => void, onMap: () => void, onGear: () => void) {
     const depth = el('div', 'mine-depth', ...this.icon('ic_depth'), this.depth);
     depth.setAttribute('role', 'status');
-    depth.setAttribute('aria-label', 'Глубина');
+    depth.setAttribute('aria-label', t('ui_depth'));
     this.frame(depth, 'ui_plate', 0.36);
 
     const name = document.createElement('span');
-    name.textContent = 'Обвал';
     const collapse = el('button', 'collapse', ...this.icon('ic_collapse'), name);
     this.frame(collapse, 'ui_button_red', 0.3);
     this.ride = el('button', 'ride', ...this.icon('ic_mine'), this.rideName);
@@ -37,7 +41,7 @@ export class Panel {
     const calm = (): void => {
       clearTimeout(armed);
       armed = 0;
-      name.textContent = 'Обвал';
+      fit(name, t('ui_fall'));
       collapse.classList.remove('armed');
     };
     const ask = (): void => {
@@ -46,11 +50,10 @@ export class Panel {
         onCollapse();
         return;
       }
-      name.textContent = 'Точно?';
+      fit(name, t('ui_sure'));
       collapse.classList.add('armed');
       armed = window.setTimeout(calm, 2500);
     };
-    this.rideName.textContent = 'Вся шахта';
     for (const [b, click] of [[collapse, ask], [this.ride, onMap]] as const) {
       b.type = 'button';
       b.addEventListener('click', click);
@@ -60,12 +63,20 @@ export class Panel {
     this.frame(tube, 'ui_tube', 0);
     this.pick = el('div', 'pick', tube, ...this.icon('ic_pickaxe'));
     this.pick.setAttribute('role', 'progressbar');
-    this.pick.setAttribute('aria-label', 'Прочность кирки');
+    this.pick.setAttribute('aria-label', t('ui_pick'));
     this.pick.setAttribute('aria-valuemin', '0');
     this.pick.setAttribute('aria-valuemax', '100');
 
-    document.getElementById('game')!.append(el('div', 'mine-hud', depth, el('div', 'mine-bar', collapse, this.pick, this.store, this.ride)));
+    const gear = el('button', 'gear');
+    gear.type = 'button';
+    gear.setAttribute('aria-label', t('ui_settings'));
+    gear.innerHTML = GEAR;
+    gear.addEventListener('click', onGear);
+
+    document.getElementById('game')!.append(el('div', 'mine-hud', depth, gear, el('div', 'mine-bar', collapse, this.pick, this.store, this.ride)));
     this.frame(this.store, 'ui_plate', 0.36);
+    calm();
+    this.name(t('ui_map'));
   }
 
   /**
@@ -118,7 +129,7 @@ export class Panel {
     document.getElementById('found')?.remove();
     const text = document.createElement('div');
     const head = document.createElement('small');
-    head.textContent = 'Находка';
+    head.textContent = t('ui_find');
     text.append(head, title);
     const image = this.art.image(icon)?.cloneNode() as HTMLImageElement | undefined;
     if (image) {
@@ -163,17 +174,17 @@ export class Panel {
   /** Открыта «Вся шахта»: на панели остаётся только глубина и возврат. */
   mapped(on: boolean): void {
     document.getElementById('mine-hud')!.classList.toggle('mapped', on);
-    this.name(on ? 'Назад' : 'Вся шахта');
+    this.name(t(on ? 'ui_back' : 'ui_map'));
   }
 
   /** Надпись на правой кнопке. */
   name(text: string): void {
-    this.rideName.textContent = text;
+    fit(this.rideName, text);
   }
 
   /** metres — глубина, pick — сколько прочности осталось от 0 до 1. */
   update(metres: number | string, pick: number): void {
-    const depth = typeof metres === 'string' ? metres : `${Math.round(metres)} м`;
+    const depth = typeof metres === 'string' ? metres : t('ui_m', { n: Math.round(metres) });
     if (depth !== this.shown) this.depth.textContent = this.shown = depth;
     const left = `${(pick * 100).toFixed(1)}%`;
     if (left === this.left) return;

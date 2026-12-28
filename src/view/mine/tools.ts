@@ -5,6 +5,7 @@ import { ROWS } from '../../core/mine';
 import type { Tool } from '../../core/rewards';
 import { TOOLS } from '../../core/town';
 import type { World } from '../../core/world';
+import { t, tk } from '../../i18n';
 import type { Art } from '../art';
 import { TOOL_ICON, button, icon, make } from './dom';
 import type { Thing } from './renderer';
@@ -20,12 +21,6 @@ export interface ToolsHost {
   say(line: string): void;
 }
 
-const HELP: Readonly<Record<Tool, string>> = {
-  prop: 'Веди крепь к ходу и отпусти: она его перекроет',
-  charge: 'Веди заряд, куда надо, и отпусти. Бахнет быстро!',
-  pick: 'Кирка станет крепче наполовину. Тапни ещё раз',
-};
-
 export class Tools {
   /** Инструмент в руке: следующее касание породы его поставит. */
   armed: Tool | null = null;
@@ -39,7 +34,7 @@ export class Tools {
     for (const tool of ORDER) {
       const count = make('span');
       const root = button(`tool ${tool}`, () => this.press(tool), ...icon(art, TOOL_ICON[tool]), count);
-      root.setAttribute('aria-label', TOOLS[tool].name);
+      root.setAttribute('aria-label', tk(`tool_${tool}`));
       this.buttons.set(tool, { root, count, stamp: '' });
       box.append(root);
     }
@@ -54,10 +49,10 @@ export class Tools {
     }
     this.drop();
     if (s.phase !== 'play' || s.won) return;
-    if (tool === 'pick' && s.tough) return this.host.say('Кирка уже крепкая');
-    if (!this.world.can(tool)) return this.host.say('Монет не хватает. Город ещё накопит');
+    if (tool === 'pick' && s.tough) return this.host.say(t('say_tough_already'));
+    if (!this.world.can(tool)) return this.host.say(t('say_poor'));
     this.armed = tool;
-    this.host.say(HELP[tool]);
+    this.host.say(tk(`help_${tool}`));
   }
 
   /** Убрать инструмент обратно. */
@@ -80,7 +75,7 @@ export class Tools {
     const { aim } = this;
     if (!aim || !this.placing) return;
     if (!this.fits()) {
-      this.host.say(this.armed === 'prop' ? 'Крепь ставят в прорытый ход' : 'Здесь заряд не заложить');
+      this.host.say(t(this.armed === 'prop' ? 'say_prop_where' : 'say_charge_where'));
       this.aim = null;
       return;
     }

@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, type MineEvent, type Point, type Step } from '../core/mine';
 import { BLAST } from '../core/devices';
-import { FINDS } from '../core/finds';
 import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sand';
 import { METRES, type World } from '../core/world';
 import { DRIFT_PRIZE, type Loot } from '../core/rewards';
+import { t, tk } from '../i18n';
+import { onSettings } from '../settings';
 import { since, today } from '../storage';
 import type { Art, Pictures } from './art';
 import { CELL, Camera, GROUND } from './camera';
@@ -14,10 +15,11 @@ import { Chest } from './mine/chest';
 import { items } from './mine/dom';
 import { Fx } from './mine/fx';
 import { Guide } from './mine/guide';
-import { buzz } from './mine/haptic';
+import { buzz, vibration } from './mine/haptic';
 import { CABIN, Lift } from './mine/lift';
 import { MineMap } from './mine/map';
 import { Museum } from './mine/museum';
+import { Options } from './mine/options';
 import { Panel } from './mine/panel';
 import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
 import { MineRenderer, type Frame, type Lamp, type Thing } from './mine/renderer';
@@ -50,6 +52,9 @@ export interface Start {
   /** Какие подсказки бригадир уже дал. */
   seen: Set<string>;
   save: (cy: number) => void;
+  /** Вкладку спрятали: мир уже сохранён. */
+  onAway?: () => void;
+  version: string;
 }
 
 /** Игра: город, шахта под ним и панель. Картинка только читает мир, меняют его команды World. */
@@ -62,6 +67,7 @@ export class MineScene extends Phaser.Scene {
   private tags!: Tags;
   private museum!: Museum;
   private board!: Board;
+  private options!: Options;
   private chest!: Chest;
   tools!: Tools;
   /** Чёрный занавес на входе в штрек дня и выходе из него. */
@@ -143,7 +149,7 @@ export class MineScene extends Phaser.Scene {
       aim: (x, y, finger) => this.tools.move(x, y, finger),
       place: () => this.tools.place(),
     });
-    this.hud = new Panel(art, () => this.collapse(), () => this.ride());
+    this.hud = new Panel(art, () => this.collapse(), () => this.ride(), () => this.options.show());
     this.tags = new Tags(world, art, {
       build: (i) => this.build(i),
       collect: (i, x, y) => this.earn(world.collect(i), x, y),
@@ -165,6 +171,18 @@ export class MineScene extends Phaser.Scene {
     this.museum = new Museum(world, art, (set, y) => this.earn(world.claim(set), 0.5, y), covered);
     this.map = new MineMap(this.mapHost(), covered);
     this.board = new Board(world, art, { gain: (loot, y) => this.reap(loot, y), drift: () => this.drift(true), toggled: covered });
+    this.options = new Options(world, {
+      toggled: covered,
+      restart: () => {
+        this.save(true);
+        location.reload();
+      },
+      version: this.start.version,
+    });
+    onSettings((s) => {
+      this.audio.mix(s.effects, s.music);
+      vibration(s.vibration);
+    });
     this.chest = new Chest(world, art, () => {
       this.audio.find();
       this.audio.coins();
@@ -175,7 +193,7 @@ export class MineScene extends Phaser.Scene {
       used: (tool) => {
         if (tool === 'pick') {
           this.audio.ingot();
-          this.guide.say('Вот это кирка! Хватит на весь участок', 3);
+          this.guide.say(t('say_tough'), 3);
         }
         this.save(true);
       },
@@ -184,7 +202,7 @@ export class MineScene extends Phaser.Scene {
     this.veil.id = 'veil';
     document.getElementById('game')!.append(this.veil);
     world.dawn(today());
-    if (world.drift) this.hud.name('Вернуться');
+    if (world.drift) this.hud.name(t('ui_return'));
     if (this.start.lab) new Switches(this);
     this.resetLamp();
     this.lift.y = this.lift.dock(world.current);
@@ -201,6 +219,7 @@ export class MineScene extends Phaser.Scene {
       if (document.visibilityState === 'hidden') {
         hidden = Date.now();
         save();
+        this.start.onAway?.();
       } else {
         world.pass(since(hidden));
         world.dawn(today());
@@ -315,10 +334,25 @@ export class MineScene extends Phaser.Scene {
 
   /** Правая кнопка панели: закрывает то, что открыто, выводит из штрека дня или показывает всю шахту. */
   private ride(): void {
-    if (this.museum.shown) this.museum.close();
+    if (this.options.shown) this.options.close();
+    else if (this.museum.shown) this.museum.close();
     else if (this.board.shown) this.board.close();
     else if (this.world.drift) this.drift(false);
     else this.map.toggle();
+  }
+
+  /** Кнопка «Назад» на Android. false — закрывать нечего, игру можно свернуть. */
+  back(): boolean {
+    const { account } = this.options;
+    if (account.shown) account.close();
+    else if (this.options.shown || this.museum.shown || this.board.shown || this.map.shown) this.ride();
+    else return false;
+    return true;
+  }
+
+  /** Открыто окно поверх шахты: подсказки и таблички ждут. */
+  private get covered(): boolean {
+    return this.map.shown || this.museum.shown || this.board.shown || this.options.shown || this.options.account.shown;
   }
 
   /** Войти в штрек дня или выйти из него. Участок меняется, пока экран закрыт. */
@@ -336,7 +370,7 @@ export class MineScene extends Phaser.Scene {
       this.leaving = null;
       this.show = null;
       this.smelters.clear();
-      this.hud.name(world.drift ? 'Вернуться' : 'Вся шахта');
+      this.hud.name(t(world.drift ? 'ui_return' : 'ui_map'));
       view.jump(view.frame(world.current));
       this.lift.y = this.lift.dock(world.current);
       this.resetLamp();
@@ -444,9 +478,9 @@ export class MineScene extends Phaser.Scene {
       this.lift.send([{ name: this.loot.name, w: w * 0.8, h: h * 0.8 }]);
       this.loot = null;
     }
-    this.guide.update(dt, { away: this.map.shown || this.museum.shown || this.board.shown || this.chest.shown || this.start.lab, inTown: view.inTown, here: Math.abs(view.cy - view.frame(world.current)) < 60, digging: !!controls.brush });
+    this.guide.update(dt, { away: this.covered || this.chest.shown || this.start.lab, inTown: view.inTown, here: Math.abs(view.cy - view.frame(world.current)) < 60, digging: !!controls.brush });
     if (this.descend > 0 && (this.descend -= dt) <= 0) {
-      this.guide.say('Теперь есть где отдохнуть. А мы — глубже');
+      this.guide.say(t('say_rest'));
       view.goTo(view.frame(world.current), 2.4);
     }
     this.light(dt);
@@ -456,11 +490,11 @@ export class MineScene extends Phaser.Scene {
     if (this.flash && (this.flash.t += dt) > 0.5) this.flash = null;
     fx.step(dt, now / 1000);
     fx.weather = view.top < GROUND ? this.town.sky(view.left, view.top, GROUND, now / 1000) : null;
-    this.hud.update(world.drift ? 'Штрек' : world.metres, world.here.pickLeft);
+    this.hud.update(world.drift ? t('ui_drift') : world.metres, world.here.pickLeft);
     this.tools.update();
     // Сундук ждёт, пока камера не доедет: он награда за спуск.
     if (!this.leaving && !view.flying && !view.inTown && !world.drift && !this.start.lab) this.chest.offer();
-    const inTown = view.inTown && !this.map.shown && !this.museum.shown && !this.board.shown;
+    const inTown = view.inTown && !this.covered;
     const coins = world.coins || world.built.length ? [{ icon: 'ic_coin', n: world.coins }] : [];
     this.hud.town(inTown, [...coins, ...METALS.filter((m) => m in world.stock).map((m) => ({ icon: `ingot_${INGOT[m]}`, n: world.stock[m]! }))]);
     this.hud.call(!view.inTown && !world.drift && calls(world));
@@ -593,7 +627,7 @@ export class MineScene extends Phaser.Scene {
       const { cx, cy } = s.plan.find!;
       this.audio.find();
       buzz('prize');
-      this.hud.found(e.of, FINDS.get(e.of)!);
+      this.hud.found(e.of, tk(`find_${e.of}`));
       for (let i = 0; i < 16; i++) this.fx.ember(cx + Math.random() * 12 - 6, y0 + cy + Math.random() * 12 - 6);
       this.loot = { name: e.of, x: cx + 0.5, y: y0 + cy + 0.5, t: 0 };
       this.save(true);
@@ -726,6 +760,11 @@ export class MineScene extends Phaser.Scene {
       ].join('\n');
     }
     this.counters = { since: now, frames: 0, sim: 0, draw: 0, worst: 0 };
+  }
+
+  /** Сохранить мир сейчас: приложение сворачивают. */
+  store(): void {
+    this.save(true);
   }
 
   private save(force: boolean): void {

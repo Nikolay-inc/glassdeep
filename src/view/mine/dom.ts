@@ -17,6 +17,15 @@ export const button = (kind: string, click: (b: HTMLButtonElement) => void, ...i
   return b;
 };
 
+/** Надпись в узкой кнопке. Длинное слово на другом языке не режется, а становится мельче. */
+export function fit(e: HTMLElement, text: string): void {
+  e.textContent = text;
+  e.style.fontSize = '';
+  const room = e.parentElement?.clientWidth ?? 0;
+  const wide = e.offsetWidth;
+  if (room && wide > room) e.style.fontSize = `${Math.max(0.6, room / wide).toFixed(3)}em`;
+}
+
 /** Картинка-значок. Не загрузилась — пустой список, рядом всё равно есть надпись. */
 export function icon(art: Art, name: string): HTMLImageElement[] {
   const image = art.image(name)?.cloneNode() as HTMLImageElement | undefined;

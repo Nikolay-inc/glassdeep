@@ -1,6 +1,7 @@
 /** «Вся шахта»: город и пройденные участки одной лентой. Тап по месту возвращает туда. */
 
 import { METRES } from '../../core/world';
+import { t } from '../../i18n';
 
 /** Ширина ленты в долях ширины экрана: пока мир короткий, он крупнее и помещается целиком. */
 const [NARROW, WIDE] = [33, 58];
@@ -33,7 +34,7 @@ export class MineMap {
     this.box.id = 'map';
     this.box.hidden = true;
     this.box.setAttribute('role', 'dialog');
-    this.box.setAttribute('aria-label', 'Вся шахта');
+    this.box.setAttribute('aria-label', t('ui_map'));
     this.world.id = 'map-world';
     this.box.append(this.world);
     document.getElementById('game')!.insertBefore(this.box, document.getElementById('mine-hud'));
@@ -83,7 +84,7 @@ export class MineMap {
       const root = document.createElement('button');
       root.type = 'button';
       root.className = i < 0 ? 'map-town' : 'map-section';
-      root.setAttribute('aria-label', i < 0 ? 'Город' : `Участок на глубине ${i * METRES}–${(i + 1) * METRES} метров`);
+      root.setAttribute('aria-label', i < 0 ? t('ui_town') : t('ui_section', { a: i * METRES, b: (i + 1) * METRES }));
       root.addEventListener('click', () => {
         this.close();
         host.go(i);
@@ -96,7 +97,7 @@ export class MineMap {
     card.root.querySelectorAll('span').forEach((e) => e.remove());
     const depth = document.createElement('span');
     depth.className = 'map-depth';
-    depth.textContent = `${(i + 1) * METRES} м`;
+    depth.textContent = t('ui_m', { n: (i + 1) * METRES });
     const side = document.createElement('span');
     side.className = 'map-loot';
     const loot = host.loot(i);
