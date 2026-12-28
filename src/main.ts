@@ -11,6 +11,9 @@ import { openDisk } from './disk';
 import { isLang, loadLang, setLocale, systemLang } from './i18n';
 import { watchApp } from './lifecycle';
 import { loadSettings } from './settings';
+import { startStats } from './stats/firebase';
+import { Journal, sessionStart } from './stats/journal';
+import { showStats } from './stats/overlay';
 import { clearWorld, loadWorld, saveWorld } from './storage';
 import { startAds } from './money/admob';
 import { Ads } from './money/ads';
@@ -37,10 +40,12 @@ const config = (scene: Phaser.Scene): Phaser.Types.Core.GameConfig => ({
 /** ?lab=1 — стенд: один участок со всеми материалами и переключатели картинки. */
 async function begin(): Promise<void> {
   await openDisk();
+  const journal = Journal.open();
   // ?new=1 — начать мир заново, например для следующего участника теста.
   // Из адреса сразу убираем, иначе мир сбрасывался бы при каждой перезагрузке.
   if (params.has('new')) {
     clearWorld();
+    journal.next();
     params.delete('new');
     history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''));
   }
@@ -65,10 +70,13 @@ async function begin(): Promise<void> {
   const save = (cy: number): void => {
     if (!guest && saveWorld(world, cy, seen)) Account.touch();
   };
-  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, seen, save, version: `Glassdeep ${__VERSION__}`, onAway: () => void Account.flush(), onCalm: () => void (!guest && world.current + 1 >= RULES.ask && startAds()) });
+  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, seen, save, journal: guest ? undefined : journal, version: `Glassdeep ${__VERSION__}`, onAway: () => void Account.flush(), onCalm: () => void (!guest && world.current + 1 >= RULES.ask && startAds()) });
   window.addEventListener('pointerdown', () => Ads.touched(), { capture: true, passive: true });
   const game = new Phaser.Game(config(scene));
   watchApp(scene, world);
+  startStats();
+  if (!guest) sessionStart();
+  if (params.get('stats') === '1') showStats(journal);
   if (!guest) void Account.init().catch(() => undefined).then(startStore);
   if (lab || perf || world.record) Object.assign(window, { glassdeep: { world, scene, game } });
 }

@@ -100,7 +100,7 @@ for (const k of keys) {
 }
 
 /** Стенд, замер скорости и ядро говорят только с разработчиком. */
-const OURS = /src\/core\/|switches\.ts|quality\.ts|gl\.ts|storage\.ts/;
+const OURS = /src\/core\/|switches\.ts|quality\.ts|gl\.ts|storage\.ts|src\/stats\//;
 for (const f of files) {
   if (OURS.test(f)) continue;
   readFileSync(f, 'utf8')

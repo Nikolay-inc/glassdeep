@@ -63,6 +63,8 @@ export interface Scene {
 
 export class Guide {
   hint: Hint | null = null;
+  /** Ведёт по решению не урок, а помощь: игрок застрял или построена школа. */
+  help = false;
   private readonly box = document.createElement('div');
   private readonly text = document.createElement('p');
   private idle = 0;
@@ -163,6 +165,7 @@ export class Guide {
   /** Рука в породе: ведёт по ходу или стучит по устройству. */
   private show(dt: number, s: MineSection, at: Scene): void {
     this.hint = null;
+    this.help = false;
     const n = s.index + 1;
     const free = !at.away && at.here && !s.won && s.phase === 'play' && !at.digging;
     this.idle = free ? this.idle + dt : 0;
@@ -177,6 +180,7 @@ export class Guide {
     // Тап показываем, только когда всё улеглось: иначе руда посыплется мимо.
     if (this.idle < wait || (tap && s.grid.moved > 2)) return;
     if (line && this.left <= 0) this.say(t(line), 4);
+    this.help = !line;
     const y0 = s.index * ROWS;
     const move = tap ? TIME.tap : TIME.move;
     const phase = (this.idle - wait) % (move + TIME.pause);

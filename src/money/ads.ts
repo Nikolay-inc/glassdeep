@@ -4,6 +4,7 @@
  */
 
 import { today } from '../storage';
+import { track } from '../stats';
 import { keep, purse } from './purse';
 import { due, left, watched, type Place } from './rules';
 
@@ -56,6 +57,7 @@ export const Ads = {
     if (!Ads.ready(place)) return false;
     const ok = await show(() => provider!.showVideo());
     if (ok) keep(watched(purse(), place, today(), Date.now()));
+    track(ok ? 'ad_video' : 'ad_skip', { place });
     return ok;
   },
 
@@ -64,6 +66,7 @@ export const Ads = {
     if (!provider?.interLoaded() || !due(purse(), section, Date.now(), opened)) return false;
     const ok = await show(() => provider!.showInter());
     if (ok) keep({ ...purse(), inter: Date.now() });
+    if (ok) track('ad_between', { section });
     return ok;
   },
 

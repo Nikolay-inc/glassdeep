@@ -63,6 +63,50 @@ body {
   display: none;
 }
 
+/* ?stats=1 — сводка для владельца. */
+#stats {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: auto;
+  padding: calc(12px + var(--top)) 10px calc(12px + var(--bottom));
+  background: #100c09f5;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+#stats table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+#stats th,
+#stats td {
+  padding: 5px 3px;
+  border-bottom: 1px solid #fff2;
+  text-align: left;
+}
+
+#stats th {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+#stats .hard td {
+  background: #a3341f55;
+}
+
+#stats button {
+  margin: 12px 8px 0 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #d9973a;
+  color: #20140a;
+  font: inherit;
+  font-weight: 700;
+}
+
 /* Панель шахты: тёмное клёпаное железо, потёртая латунь, кремовые надписи. Рамки приходят картинками из panel.ts. */
 #mine-hud {
   position: absolute;

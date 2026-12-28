@@ -3,6 +3,7 @@
 import { GOODS, type Good } from '../../core/goods';
 import { t, tk } from '../../i18n';
 import { Store } from '../../money/store';
+import { track } from '../../stats';
 import type { Art } from '../art';
 import { button, icon, items, make } from './dom';
 
@@ -22,6 +23,7 @@ export class Shop {
 
   show(): void {
     this.shown = true;
+    track('shop_open');
     this.note = '';
     this.box.hidden = false;
     this.fill();

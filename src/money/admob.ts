@@ -35,6 +35,10 @@ let again = false;
 /** Нужна ли в настройках кнопка «Выбор рекламы»: Google требует её там, где показывали форму согласия. */
 export const canChoose = (): boolean => again;
 
+const heard = new Set<() => void>();
+/** Игрок ответил в форме согласия: статистику пора включить или выключить. */
+export const onAnswer = (f: () => void): void => void heard.add(f);
+
 /** Ответ формы о статистике, лежит на устройстве. null — форма ещё не спрашивала. */
 export async function statsAnswer(): Promise<boolean | null> {
   if (!isNative()) return null;
@@ -55,6 +59,7 @@ async function consent(zone: string | undefined): Promise<boolean> {
     if (!info.isConsentFormAvailable || info.status !== m.AdmobConsentStatus.REQUIRED) return info.canRequestAds;
     const after = await a.showConsentForm().finally(soundBack);
     again = String(after.privacyOptionsRequirementStatus) === 'REQUIRED';
+    for (const f of heard) f();
     return after.canRequestAds;
   } catch {
     // Ответа нет. Где согласие не нужно, реклама возможна и так, в Евросоюзе ждём следующей попытки.
@@ -161,6 +166,7 @@ export async function choose(): Promise<boolean> {
   try {
     const { a } = await load();
     await a.showPrivacyOptionsForm().finally(soundBack);
+    for (const f of heard) f();
     return true;
   } catch {
     return false;

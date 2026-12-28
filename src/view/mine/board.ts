@@ -4,6 +4,7 @@ import { DRIFT_FROM, DRIFT_PRIZE, GIFTS, TASK_PRIZE, type Loot } from '../../cor
 import { METRES, type World } from '../../core/world';
 import { t, tk } from '../../i18n';
 import { offerNotify } from '../../notify';
+import { track } from '../../stats';
 import type { Art } from '../art';
 import { button, icon, items, make } from './dom';
 
@@ -70,6 +71,7 @@ export class Board {
         const y = this.at(b);
         const loot = world.takeGift();
         if (!loot) return;
+        track('gift', { day: world.gifts });
         this.host.gain(loot, y);
         this.fill();
         offerNotify();
@@ -90,6 +92,7 @@ export class Board {
         const y = this.at(b);
         const coins = world.reward(i);
         if (!coins) return;
+        track('job', { job: job.job });
         this.host.gain({ coins }, y);
         this.fill();
       }, ...(job.paid ? [t('board_done')] : this.loot({ coins: TASK_PRIZE[job.job] })));

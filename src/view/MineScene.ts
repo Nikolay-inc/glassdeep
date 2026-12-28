@@ -2,12 +2,16 @@ import Phaser from 'phaser';
 import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, type MineEvent, type Point, type Step } from '../core/mine';
 import { BLAST } from '../core/devices';
 import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sand';
+import { BUILDINGS } from '../core/town';
 import { METRES, type World } from '../core/world';
 import { DRIFT_PRIZE, type Loot } from '../core/rewards';
 import { t, tk } from '../i18n';
 import { Ads } from '../money/ads';
 import { Store } from '../money/store';
 import { onSettings } from '../settings';
+import { track } from '../stats';
+import type { Journal } from '../stats/journal';
+import { Watch } from '../stats/watch';
 import { since, today } from '../storage';
 import type { Art, Pictures } from './art';
 import { CELL, Camera, GROUND } from './camera';
@@ -61,6 +65,8 @@ export interface Start {
   /** Игрок стоит без дела в шахте: можно показать системные окна. Зовём раз в секунду. */
   onCalm?: () => void;
   version: string;
+  /** Журнал для теста на людях. На стенде и в гостях его нет. */
+  journal?: Journal;
 }
 
 /** Игра: город, шахта под ним и панель. Картинка только читает мир, меняют его команды World. */
@@ -110,6 +116,7 @@ export class MineScene extends Phaser.Scene {
   /** Находка летит в клеть. */
   private loot: Flying | null = null;
   private guide!: Guide;
+  private watch: Watch | null = null;
   /** Первый дом построен: через сколько секунд спускаться обратно. */
   private descend = 0;
   /** Струя каждого материала для звука и шаг, на котором её считали. */
@@ -141,7 +148,10 @@ export class MineScene extends Phaser.Scene {
     };
     init();
     void art.later().then((more) => (this.late = more));
-    renderer.on(Phaser.Renderer.Events.LOSE_WEBGL, () => (this.dark = true));
+    renderer.on(Phaser.Renderer.Events.LOSE_WEBGL, () => {
+      this.dark = true;
+      track('picture_lost');
+    });
     renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, () => void art.refill().then(init).then(() => (this.dark = false)));
     this.fx.solid = (x, y) => {
       if (x < 1 || x > W - 1) return true;
@@ -170,6 +180,7 @@ export class MineScene extends Phaser.Scene {
       ship: (k, x, y) => {
         const pay = world.ship(k);
         if (!pay) return;
+        track('train');
         this.audio.train();
         this.town.depart();
         this.earn(pay, x, y);
@@ -178,11 +189,19 @@ export class MineScene extends Phaser.Scene {
       board: () => this.board.show(),
     });
     this.guide = new Guide(world, art, this.start.seen);
+    if (this.start.journal) {
+      this.watch = new Watch(world, this.start.journal);
+      window.addEventListener('pointerdown', () => this.watch!.touch(), { capture: true, passive: true });
+      window.addEventListener('pointermove', () => this.watch!.touch(), { capture: true, passive: true });
+    }
     const covered = (on: boolean): void => {
       this.controls.cancel();
       this.hud.mapped(on);
     };
-    this.museum = new Museum(world, art, (set, y) => this.earn(world.claim(set), 0.5, y), covered);
+    this.museum = new Museum(world, art, (set, y) => {
+      track('museum_set', { set });
+      this.earn(world.claim(set), 0.5, y);
+    }, covered);
     this.map = new MineMap(this.mapHost(), covered);
     this.board = new Board(world, art, { gain: (loot, y) => this.reap(loot, y), drift: () => this.drift(true), toggled: covered });
     this.shop = new Shop(art, covered);
@@ -204,6 +223,7 @@ export class MineScene extends Phaser.Scene {
       vibration(s.vibration);
     });
     this.chest = new Chest(world, art, () => {
+      track('chest');
       this.audio.find();
       this.audio.coins();
       buzz('prize');
@@ -211,6 +231,7 @@ export class MineScene extends Phaser.Scene {
     });
     this.tools = new Tools(world, art, {
       used: (tool) => {
+        track('tool_use', { tool, section: world.current + 1 });
         if (tool === 'pick') {
           this.audio.ingot();
           this.guide.say(t('say_tough'), 3);
@@ -253,6 +274,7 @@ export class MineScene extends Phaser.Scene {
       if (document.visibilityState === 'hidden') {
         hidden = Date.now();
         save();
+        this.watch?.leave(this.view.inTown ? 'town' : 'mine');
         this.start.onAway?.();
       } else {
         world.pass(since(hidden));
@@ -417,6 +439,7 @@ export class MineScene extends Phaser.Scene {
   /** Построить: слитки ушли, дом растёт на глазах. */
   private build(i: number): void {
     if (this.town.busy || !this.world.build(i)) return;
+    track('build', { building: BUILDINGS[i].id });
     this.town.raise(i);
     this.guide.hush();
     if (this.world.built.length === 1 && this.world.current < 5) this.descend = RAISE.end + 0.6;
@@ -492,7 +515,9 @@ export class MineScene extends Phaser.Scene {
     const { world, view, fx, controls } = this;
     this.last = now;
     this.counters.worst = Math.max(this.counters.worst, gap);
+    const level = this.picker.level;
     this.picker.frame(gap);
+    if (this.picker.level !== level) track('quality', { level: this.picker.level });
     this.mine.quality = QUALITY[this.picker.level];
 
     controls.update(now);
@@ -514,6 +539,7 @@ export class MineScene extends Phaser.Scene {
       this.loot = null;
     }
     this.guide.update(dt, { away: this.covered || this.chest.shown || this.start.lab, inTown: view.inTown, here: Math.abs(view.cy - view.frame(world.current)) < 60, digging: !!controls.brush });
+    this.watch?.update(dt, { mine: !this.covered && !view.inTown && !Ads.busy && world.here.phase !== 'melt', help: this.guide.help });
     if (this.descend > 0 && (this.descend -= dt) <= 0) {
       this.guide.say(t('say_rest'));
       view.goTo(view.frame(world.current), 2.4);
@@ -628,6 +654,7 @@ export class MineScene extends Phaser.Scene {
     const s = this.world.section(e.section)!;
     const y0 = e.section * ROWS;
     this.guide.on(e);
+    this.watch?.on(e);
     if (e.type === 'fall' || e.type === 'melt' || e.type === 'fail') this.controls.cancel();
     if (e.type === 'fall') {
       this.audio.fall();

@@ -9,6 +9,7 @@ import { askNotify, refusal } from '../../notify';
 import { isNative } from '../../platform';
 import { canChoose, choose } from '../../money/admob';
 import { Store } from '../../money/store';
+import { track } from '../../stats';
 import { change, settings } from '../../settings';
 import { AccountWindow } from './account';
 import { button, make } from './dom';
@@ -126,6 +127,7 @@ export class Options {
     list.value = settings.lang ?? '';
     list.addEventListener('change', () => {
       change({ lang: (list.value || null) as Lang | null });
+      track('language', { lang: list.value || 'system' });
       this.host.restart();
     });
     return make('div', 'row', make('span', '', t('set_language')), list);

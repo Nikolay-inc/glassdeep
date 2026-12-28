@@ -8,6 +8,7 @@
 
 import { GOODS, goodOf } from '../core/goods';
 import type { Loot } from '../core/rewards';
+import { track } from '../stats';
 import { productId } from './config';
 import { keep, purse } from './purse';
 
@@ -78,6 +79,7 @@ export const Store = {
       const loot = buyer?.buy(goodOf(id), tx);
       if (!loot) continue;
       n++;
+      track('buy_done', { good: id });
       for (const f of gave) f(loot);
     }
     for (const f of changed) f();
@@ -87,12 +89,17 @@ export const Store = {
   async buy(id: string): Promise<{ ok: true } | { ok: false; reason: Fail }> {
     if (!provider || Store.busy) return { ok: false, reason: 'cancelled' };
     Store.busy = true;
+    track('buy_start', { good: id });
     try {
       const r = await provider.buy(id);
-      if (!r.ok) return r;
+      if (!r.ok) {
+        track('buy_fail', { good: id, reason: r.reason });
+        return r;
+      }
       Store.owned(r.owned);
       return { ok: true };
     } catch {
+      track('buy_fail', { good: id, reason: 'failed' });
       return { ok: false, reason: 'failed' };
     } finally {
       Store.busy = false;
