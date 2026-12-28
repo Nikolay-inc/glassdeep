@@ -186,14 +186,45 @@ export function alphaOf({ w, h, rgb }, { black = false, t = 236, shadow = true }
 }
 
 /** Убирает фон внутри колец, рам и дужек. */
-export function holes({ w, h, rgb }, alpha, { black = false, min = 120 } = {}) {
+export function holes({ w, h, rgb }, alpha, { black = false, min = 120, white = 246, tint = 256 } = {}) {
   const n = w * h;
   const bare = new Uint8Array(n);
-  for (let i = 0; i < n; i++) bare[i] = +(alpha[i] > 0.9 && (black ? high(rgb, i) < 20 : low(rgb, i) > 246));
+  for (let i = 0; i < n; i++) bare[i] = +(alpha[i] > 0.9 && (black ? high(rgb, i) < 20 : low(rgb, i) > white && high(rgb, i) - low(rgb, i) < tint));
   const { label, list } = regions(bare, w, h, 4);
+  // Белое пламя в фонаре — не дыра: у него тёплый светлый ободок, а у просвета край тёмный.
+  const ring = list.map(() => [0, 0]);
+  for (let i = w; i < n - w; i++) {
+    if (label[i]) continue;
+    const warm = +(rgb[i * 3] > 200 && rgb[i * 3] - rgb[i * 3 + 2] > 20);
+    for (const j of [i - 1, i + 1, i - w, i + w]) if (label[j]) ring[label[j]] = [ring[label[j]][0] + 1, ring[label[j]][1] + warm];
+  }
   const hole = new Uint8Array(n);
-  for (let i = 0; i < n; i++) if (label[i] && list[label[i]].area > min) hole[i] = 1;
+  for (let i = 0; i < n; i++) if (label[i] && list[label[i]].area > min && ring[label[i]][1] <= ring[label[i]][0] * 0.8) hole[i] = 1;
   return cutOut(alpha, hole, w, h, 2);
+}
+
+/**
+ * Доедает белое и светло-серое у края предмета: остатки тени под колёсами и фона в узких просветах.
+ * Идёт от прозрачного внутрь не глубже deep точек, поэтому блики внутри предмета не трогает.
+ */
+export function peel({ w, h, rgb }, alpha, deep = 14) {
+  // У самого низа тень темнее: там предмет стоит на полу.
+  let floor = 0;
+  for (let i = 0; i < w * h; i++) if (alpha[i] >= 0.5) floor = Math.floor(i / w);
+  const pale = (i) => (i > (floor - h * 0.016) * w ? low(rgb, i) > 78 && high(rgb, i) - low(rgb, i) < 30 : low(rgb, i) > 172 && high(rgb, i) - low(rgb, i) < 20);
+  const gone = Uint8Array.from(alpha, (a) => +(a < 0.5));
+  for (let step = 0; step < deep; step++) {
+    const next = [];
+    for (let i = 0; i < w * h; i++) {
+      if (gone[i] || !pale(i)) continue;
+      const x = i % w;
+      if ((x > 0 && gone[i - 1]) || (x < w - 1 && gone[i + 1]) || (i >= w && gone[i - w]) || (i < w * (h - 1) && gone[i + w])) next.push(i);
+    }
+    if (!next.length) break;
+    for (const i of next) gone[i] = 1;
+  }
+  const added = Uint8Array.from(gone, (g, i) => +(g && alpha[i] >= 0.5));
+  return cutOut(alpha, added, w, h, 1);
 }
 
 /** Вычитает маску из прозрачности с мягким краем. grow — на сколько точек маску расширить. */
@@ -254,9 +285,13 @@ export function split(pic, names) {
   const { w, h, rgba } = pic;
   const solid = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) solid[i] = +(rgba[i * 4 + 3] > 40);
-  const { label, list } = regions(morph(solid, w, h, 4, true), w, h, 8);
-  const parts = list.slice(1).sort((a, b) => b.area - a.area);
-  const main = parts.slice(0, names.length);
+  // Осколки рядом с предметом считаем его частью. Если соседи стоят тесно и слиплись, ищем осколки ближе.
+  let label, list, main;
+  for (let r = 4; r >= 0; r--) {
+    ({ label, list } = regions(r ? morph(solid, w, h, r, true) : solid, w, h, 8));
+    main = list.slice(1).sort((a, b) => b.area - a.area).slice(0, names.length);
+    if (main.length === names.length && main.at(-1).area >= main[0].area * 0.03) break;
+  }
   if (main.length < names.length) throw new Error(`Предметов ${main.length}, а нужно ${names.length}: они слиплись или их не хватает`);
   if (main.at(-1).area < main[0].area * 0.03) throw new Error('Один из предметов слишком мелкий: похоже, часть слиплась');
   const rows = names.length > 4 ? 2 : 1;
@@ -428,7 +463,12 @@ export async function cut(file, type, name, parts = []) {
   if (type !== 'white' && !black) throw new Error(`Неизвестный тип «${type}»`);
   // У домов и людей белое внутри — краска и рубашки, а не дыры.
   const house = name.startsWith('b_');
-  if (!house && !/^(foreman|guests)$/.test(name)) alpha = holes(pic, alpha, { black });
+  if (!house && !/^(foreman|guests)$/.test(name)) {
+    // У машин и вышек просветы мелкие и с тенью: ищем их строже. У россыпи камней белые блики — часть камня.
+    const machine = !parts.length && !black;
+    alpha = holes(pic, alpha, machine ? { min: 16, white: 205, tint: 30 } : { black });
+    if (machine) alpha = peel(pic, alpha);
+  }
   const whole = compose(pic, alpha);
   if (parts.length) return Promise.all(split(whole, parts).map(async (p) => ({ name: p.name, data: await cropped(p.pic, bounds(p.pic)) })));
   const box = bounds(whole);

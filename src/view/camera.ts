@@ -10,7 +10,7 @@ export const GROUND = -6;
 /** Сколько клеток снизу занимает панель. */
 const PANEL = 34;
 /** На поверхности камера чуть правее, чтобы копёр был виден целиком. */
-const TOWN_SHIFT = 18;
+const TOWN_SHIFT = 22;
 
 const ease = (k: number): number => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
 const smooth = (k: number): number => ((k = Math.max(0, Math.min(1, k))), k * k * (3 - 2 * k));

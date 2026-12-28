@@ -116,7 +116,7 @@ Coal firebox hopper: heavy black cast iron bin with brass bolts, very wide open 
 Long low mine furnace: dark sooty bricks, riveted iron bands, four small round openings with orange fire inside, completely flat empty top, very wide and low, perfectly horizontal like a 2D side-scroller sprite. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **minecart** · `white` · 1:1 · вагонетка
+- [x] **minecart** · `white` · 1:1 · вагонетка
 
 ```text
 Empty mine cart: rusty riveted iron tub on four spoked wheels, worn wooden edge. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
@@ -140,7 +140,7 @@ Old miner oil lantern hanging on a short iron hook, brass and glass, lit with a 
 Mine tunnel support frame: two thick rough wooden posts and one wooden beam on top, iron brackets, empty between the posts. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **boulders** · `white` · 3:2 · валуны, которые не копаются · нарезать: boulder_1..6
+- [x] **boulders** · `white` · 3:2 · валуны, которые не копаются · нарезать: boulder_1..6
 
 ```text
 Granite boulders, six separate pieces: hard grey rock with cracks and mica sparkle: round, wide, tall, triangular, small, large. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
@@ -148,13 +148,13 @@ Granite boulders, six separate pieces: hard grey rock with cracks and mica spark
 
 ## Волна 2. Поверхность и панель (пункт 1.9)
 
-- [ ] **sky** · `full` · 2:3 · небо и терриконы Донбасса, вертикальная
+- [x] **sky** · `full` · 2:3 · небо и терриконы Донбасса, вертикальная
 
 ```text
 Vertical dusk background of the Donbas steppe: huge cone-shaped coal mine spoil tips, bare steep slopes of dark grey and burnt red shale with rain gullies, the biggest peak in the middle of the image. Dark flat steppe with low tree belts and a few poplars in the lower third, light mist. Deep blue to orange sky with first stars. Realistic cinematic 3D game art. Empty, calm, no mountains, no snow, no pine trees, no buildings, no people, no text
 ```
 
-- [ ] **headframe** · `white` · 2:3 · старый копёр
+- [x] **headframe** · `white` · 2:3 · старый копёр
 
 ```text
 Old wooden mine headframe tower: thick timber legs, iron braces, one big spoked cable wheel on top, open inside. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.

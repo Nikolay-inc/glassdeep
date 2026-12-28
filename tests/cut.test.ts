@@ -38,6 +38,19 @@ describe('вырезание', () => {
     }
   });
 
+  it('тесно стоящие предметы всё равно разрезаются', async () => {
+    const parts = await cut(await jpg('<rect x="60" y="80" width="150" height="240" fill="#666"/><rect x="217" y="80" width="150" height="240" fill="#844"/><rect x="374" y="80" width="150" height="240" fill="#484"/>'), 'white', 'boulders', ['a', 'b', 'c']);
+    for (const p of parts) expect(Math.abs((await sharp(p.data).metadata()).width! - 158)).toBeLessThan(6);
+  });
+
+  it('просвет в раме вырезается, а белое пламя в фонаре остаётся', async () => {
+    const frame = '<rect x="100" y="60" width="400" height="280" fill="#4a3522"/><rect x="140" y="100" width="100" height="200" fill="#fff"/>';
+    const lamp = '<defs><radialGradient id="g"><stop offset=".45" stop-color="#fffdf6"/><stop offset=".8" stop-color="#ffc860"/><stop offset="1" stop-color="#4a3522"/></radialGradient></defs><circle cx="390" cy="200" r="46" fill="url(#g)"/>';
+    const [r] = await cut(await jpg(frame + lamp), 'white', 'headframe');
+    expect((await pixel(r.data, 0.225, 0.5))[3]).toBe(0);
+    expect((await pixel(r.data, 0.725, 0.5))[3]).toBe(255);
+  });
+
   it('слипшиеся предметы не принимаются', async () => {
     await expect(cut(await jpg('<rect x="50" y="50" width="500" height="300" fill="#555"/>'), 'white', 'boulders', ['a', 'b', 'c'])).rejects.toThrow('слиплись');
   });

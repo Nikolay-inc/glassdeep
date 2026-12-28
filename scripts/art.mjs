@@ -61,6 +61,58 @@ async function fold(file, [from, to]) {
 }
 
 /**
+ * Выпрямляет предмет, нарисованный в перспективе: четыре точки передней грани (from) встают на новые места (to).
+ * Точки — доли ширины и высоты вырезанной картинки, по часовой стрелке от левой нижней.
+ */
+async function level(file, { from, to }) {
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  // Ищем обратное преобразование: по точке результата — точку исходной картинки.
+  const m = [];
+  to.forEach(([x, y], i) => {
+    const [u, v] = from[i];
+    m.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+  });
+  for (let c = 0; c < 8; c++) {
+    const best = m.slice(c).reduce((b, r, i) => (Math.abs(r[c]) > Math.abs(m[b][c]) ? i + c : b), c);
+    [m[c], m[best]] = [m[best], m[c]];
+    for (let r = 0; r < 8; r++) {
+      if (r === c) continue;
+      const k = m[r][c] / m[c][c];
+      for (let j = c; j < 9; j++) m[r][j] -= m[c][j] * k;
+    }
+  }
+  const t = m.map((r, i) => r[8] / r[i]);
+  // Поле с запасом: края могут выйти за прежнюю рамку. Лишнее потом обрежем.
+  const [pw, ph] = [Math.round(w * 0.2), Math.round(h * 0.1)];
+  const [W, H] = [w + pw * 2, h + ph * 2];
+  const out = Buffer.alloc(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const [X, Y] = [(x - pw) / w, (y - ph) / h];
+      const d = t[6] * X + t[7] * Y + 1;
+      const [u, v] = [((t[0] * X + t[1] * Y + t[2]) / d) * w, ((t[3] * X + t[4] * Y + t[5]) / d) * h];
+      const [x0, y0] = [Math.floor(u), Math.floor(v)];
+      if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) continue;
+      const sum = [0, 0, 0, 0];
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const o = ((y0 + dy) * w + x0 + dx) * 4;
+        const a = data[o + 3] * (dx ? u - x0 : 1 - u + x0) * (dy ? v - y0 : 1 - v + y0);
+        for (let c = 0; c < 3; c++) sum[c] += data[o + c] * a;
+        sum[3] += a;
+      }
+      const o = (y * W + x) * 4;
+      if (sum[3] > 0) for (let c = 0; c < 3; c++) out[o + c] = Math.round(sum[c] / sum[3]);
+      out[o + 3] = Math.round(sum[3]);
+    }
+  }
+  return sharp(out, { raw: { width: W, height: H, channels: 4 } }).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 8 }).png().toBuffer();
+}
+
+/** Кладёт стоячий предмет набок. Зеркало по диагонали, а не поворот: нарисованный свет остаётся слева сверху. */
+const lay = async (file) => sharp(await sharp(file).rotate(90).png().toBuffer()).flop().png().toBuffer();
+
+/**
  * Рельеф по картинке: тёмные щели глубже, светлые грани выше. Складываем мелкие, средние и крупные формы.
  * У вырезанного предмета добавляем округлость: к краю поверхность уходит назад.
  */
@@ -152,17 +204,22 @@ export async function build({ root = '.', quiet = false } = {}) {
   const convert = async (name) => {
     const r = rule(sizes, name);
     if (r.off) return;
-    const file = r.fold ? await fold(files.get(name), r.fold) : files.get(name);
+    // Правила сделаны под картинку владельца, временной замене они не нужны.
+    const real = own.has(name);
+    let file = files.get(name);
+    if (r.fold) file = await fold(file, r.fold);
+    if (r.level && real) file = await level(file, r.level);
+    if (r.lay && real) file = await lay(file);
     if (r.tile) {
       const side = TILE[name.split('_')[0]] ?? 1024;
       const image = await tile(file, side);
       // Вытянутую плитку храним квадратной, а на экране она занимает столько, сколько нарисовано.
       const { width: tw, height: th } = await sharp(file).metadata();
-      await save(name, sharp(image), { quality: 80 }, { cells: [r.tile, Math.round((r.tile * th) / tw)] });
-      // Рельефу большой плитки хватает трёх четвертей размера: мельче зерна всё равно не видно.
-      const fine = side > 512 ? 0.75 : 1;
-      const base = fine < 1 ? await sharp(image).resize(side * fine, side * fine, { fit: 'fill' }).png().toBuffer() : image;
-      if (r.relief) await save(`${name}.n`, await relief(base, r.relief * (fine < 1 ? 0.72 : 1), true), { quality: 56 });
+      await save(name, sharp(image), { quality: r.q ?? 80 }, { cells: [r.tile, Math.round((r.tile * th) / tw)] });
+      // Рельефу хватает трёх четвертей размера: мельче зерна всё равно не видно.
+      const fine = Math.round(side * 0.75);
+      const base = await sharp(image).resize(fine, fine, { fit: 'fill' }).png().toBuffer();
+      if (r.relief) await save(`${name}.n`, await relief(base, r.relief * 0.72, true), { quality: r.qn ?? 56 });
       return;
     }
     const { width: w, height: h } = await sharp(file).metadata();
@@ -170,8 +227,8 @@ export async function build({ root = '.', quiet = false } = {}) {
     const k = Math.min(1, (cells[0] * PX_PER_CELL * DENSITY) / w);
     const [sw, sh] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
     const image = await sharp(file).resize(sw, sh, { fit: 'fill' }).png().toBuffer();
-    await save(name, sharp(image), { quality: 90, alphaQuality: 100 }, { cells: cells.map((v) => Math.round(v * 100) / 100) });
-    if (r.relief) await save(`${name}.n`, await relief(image, r.relief, false), { quality: 62 });
+    await save(name, sharp(image), { quality: r.q ?? 90, alphaQuality: 100 }, { cells: cells.map((v) => Math.round(v * 100) / 100) });
+    if (r.relief) await save(`${name}.n`, await relief(image, r.relief, false), { quality: r.qn ?? 62 });
     // Нутро бункера: лежит за материалом, сама рама — перед ним.
     if (files.has(`${name}.back`)) await save(`${name}.back`, sharp(files.get(`${name}.back`)).resize(sw, sh, { fit: 'fill' }), { quality: 86, alphaQuality: 100 });
     if (files.has(`${name}.win`)) {
@@ -185,7 +242,7 @@ export async function build({ root = '.', quiet = false } = {}) {
   const queue = [...files.keys()].filter((n) => !n.includes('.')).sort();
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let n = queue.shift(); n; n = queue.shift()) {
-      const hash = createHash('sha256').update(script).update(JSON.stringify(rule(sizes, n)));
+      const hash = createHash('sha256').update(script).update(JSON.stringify(rule(sizes, n))).update(`${own.has(n)}`);
       for (const f of [...files.keys()].filter((f) => whole(f) === n).sort()) hash.update(f).update(readFileSync(files.get(f)));
       const box = join(cache, hash.digest('hex').slice(0, 24));
       if (existsSync(`${box}.json`)) {

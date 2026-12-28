@@ -13,7 +13,7 @@ const LAMP = [1.9, 1.12, 0.46] as const;
 const FIRE = [2.3, 0.92, 0.22] as const;
 const MOULD = { x: 60, y: 256, w: 36, h: 13.4 } as const;
 const SPOUT = { x: 69.5, y: 241.5, w: 17, h: 17 } as const;
-const CART = { x: 104, y: 250.5, w: 21, h: 21 } as const;
+const CART = { x: 105, y: 250.3, w: 18.6, h: 21.2 } as const;
 const HOPPER = { w: 57, h: 47 } as const;
 
 /** Качание пламени: у каждой лампы своё. */
@@ -120,7 +120,9 @@ export class Smelter {
   private boulders(): void {
     this.s.plan.boulders.forEach((b, i) => {
       this.front.push({ name: 'shadow', x: b.cx - b.rx * 1.3, y: b.cy - b.ry * 1.25, w: b.rx * 2.6, h: b.ry * 2.6 });
-      this.front.push({ name: `boulder_${((this.s.plan.seed + i * 2) % 6) + 1}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.9, gloss: 0.16, set: true, tint: [1.55, 1.25, 0.98, 1] });
+      // Картинку берём по пропорциям валуна: лежачие для широких, круглые для остальных. Тогда её почти не растягивает.
+      const shapes = b.rx / b.ry > 1.24 ? [5, 6, 2] : [1, 4];
+      this.front.push({ name: `boulder_${shapes[(this.s.plan.seed + i) % shapes.length]}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.8, gloss: 0.14, set: true, tint: [1.05, 0.98, 0.92, 1] });
     });
   }
 
@@ -197,10 +199,12 @@ export class Smelter {
     const goal = SHAFT - CART.w + 1;
     const cx = CART.x + away * (goal - CART.x);
     const jolt = roll > 0 && roll < 1 ? Math.sin(time * 38) * 0.12 : 0;
+    // Слитки ложатся поверх: на картинке вагонетка открыта, и видно её нутро.
+    this.front.push({ name: 'minecart', x: cx, y: CART.y + jolt, w: CART.w, h: CART.h, relief: 0.6, gloss: 0.2, tint: [1.25, 1.12, 1.02, 1] });
     // Вагонетка подъехала, слитки переходят в клеть. Дальше их везёт она сама.
     const load = done ? ease((after - 1.5) / 0.35) : 0;
     if (hop > 0 && load < 1) {
-      const inCart = [cx + 3.5, CART.y - 2.2] as const;
+      const inCart = [cx + 2.3, CART.y - 1.9] as const;
       const from = load > 0 ? inCart : ([MOULD.x + 11, MOULD.y - 1] as const);
       const to = load > 0 ? ([CABIN.x - 1.6, lift.y - y0 + CABIN.h - 6.4] as const) : inCart;
       const k = load > 0 ? load : hop;
@@ -210,7 +214,6 @@ export class Smelter {
       this.s.gains().forEach(({ of }, i) => this.front.push({ name: `ingot_${INGOT[of]}`, x: x + i * 1.6, y: y + jolt - i * 3.4, w: 14, h: 5.6, heat, relief: 0.8 }));
       this.lamps.unshift({ x: x + 7, y, z: 8, radius: 42, face: 1, color: [1.3 * heat, 0.52 * heat, 0.12 * heat] });
     }
-    this.front.push({ name: 'minecart', x: cx, y: CART.y + jolt, w: CART.w, h: CART.h, relief: 0.6, gloss: 0.2, tint: [0.8, 0.68, 0.6, 1] });
   }
 }
 

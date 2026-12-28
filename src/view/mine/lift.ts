@@ -73,7 +73,7 @@ export class Lift {
     }
     const x = CABIN.x + CABIN.w / 2;
     // Трос идёт от колеса копра.
-    front.push({ name: 'dark', x: x - 0.25, y: this.ground - 85, w: 0.5, h: this.y - this.ground + 87 });
+    front.push({ name: 'dark', x: x - 0.25, y: this.ground - 68, w: 0.5, h: this.y - this.ground + 70 });
     this.cargo.forEach((name, i) => front.push({ name, x: CABIN.x - 1.6 + i * 1.2, y: this.y + CABIN.h - 6.4 - i * 3.4, w: 14, h: 5.6, heat: 0.22, relief: 0.8 }));
     front.push({ name: 'lift', x: CABIN.x, y: this.y, w: CABIN.w, h: CABIN.h, relief: 0.8, tint: [1.3, 1.25, 1.2, 1] });
     const k = 0.55 * flicker(time, 9);
