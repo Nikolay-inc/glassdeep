@@ -30,6 +30,8 @@
 - `npm run i18n-check` — переводы: ключи, подстановки, длина, русский текст в коде.
 - `npm run build` — проверка типов и сборка в `dist/`.
 - `npm run preview` — собранная версия, http://localhost:4173/glassdeep/.
+- `npm run cap:sync` — собрать игру для приложений и положить в `ios/` и `android/`; `npm run cap:ios`, `npm run cap:android` — то же и открыть Xcode или Android Studio.
+- `npm run icons` — иконка и заставка из `art-src/cut/app_icon.png` и `splash.png`, без них временные. `npm run ios:version` — версия и номер сборки в проект iOS, перед архивом.
 - Деплой: пуш в `main` → GitHub Actions (`.github/workflows/deploy.yml`: тесты, сборка) → https://nikolay-inc.github.io/glassdeep/.
 
 ## Графика
@@ -58,6 +60,7 @@
 - `src/core/world.ts` — мир: участки, сон, запись ввода, сохранение, слитки.
 - `src/i18n/` — переводы: `t(key)`, `tk(ключ из данных)`. Весь текст игрока только здесь, в ядре названий нет.
 - `src/disk.ts` — память устройства (браузер или Preferences), `src/storage.ts` — сохранение мира, `src/settings.ts` — настройки устройства, `src/notes.ts` — когда напоминать, `src/notify.ts` — уведомления, `src/lifecycle.ts` — приложение свернули и вернули.
+- `ios/`, `android/`, `capacitor.config.ts` — приложения. `ios/App/App/AppDelegate.swift` — окно и звуковая сессия, `MainActivity.java` — отступы от системных панелей: в стилях это `--top` и `--bottom`.
 - `src/cloud/` — аккаунт и облако на Supabase: `payload.ts` — сжатая копия мира и её вес, `sync.ts` — кто побеждает, `account.ts` — вход и выход. Без ключей `VITE_SUPABASE_*` выключено.
 - `src/view/MineScene.ts` — игра и стенд: кадр, камера, события мира. `src/view/camera.ts`, `controls.ts` — движение и касания.
 - `src/view/mine/` — картинка: `renderer.ts` — порядок рисования и окно из трёх участков, `shaders.ts` — шейдеры, `smelter.ts` — плавильня одного участка, `rig.ts` — люк, динамит и разделитель, `treasure.ts` — находки, `lift.ts` — клеть, `town.ts` — город: два ряда построек, стройка, ночь и погода, `tags.ts` — таблички с ценами, кассы и заказы, `museum.ts` — витрины находок, `guide.ts` — бригадир и обучение, `board.ts` — доска с нарядом, `tools.ts` — инструменты, `chest.ts` — сундук, `strata.ts` — пласты породы, `panel.ts` — панель, `map.ts` — «Вся шахта», `options.ts` — настройки, `account.ts` — окно аккаунта, `sound.ts` — звук, `music.ts` — музыка, `haptic.ts` — вибрация, `fx.ts` — частицы, `quality.ts` — уровни качества, `assets.ts` — текстуры, `switches.ts` — кнопки стенда.

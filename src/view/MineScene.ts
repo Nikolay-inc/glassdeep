@@ -90,6 +90,8 @@ export class MineScene extends Phaser.Scene {
   private shake = 0;
   /** Картинки, которые догрузились и ждут начала кадра. */
   private late: Pictures | null = null;
+  /** Видеокарта потеряла картинки, они грузятся заново. */
+  private dark = false;
   /** Слиток готов: сколько секунд прошло и с какого участка. */
   private leaving: { section: number; t: number; sent: boolean } | null = null;
   private show: { steps: readonly Step[]; step: number; at: number; rest: number; y0: number } | null = null;
@@ -125,10 +127,12 @@ export class MineScene extends Phaser.Scene {
     const init = (): void => {
       this.mine = new MineRenderer(renderer.gl, art);
       for (const { name, image } of drawn(art.image('beam'), art.image('boulder_2'))) this.mine.assets.add(name, image, 1, 1);
+      art.release();
     };
     init();
     void art.later().then((more) => (this.late = more));
-    renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, init);
+    renderer.on(Phaser.Renderer.Events.LOSE_WEBGL, () => (this.dark = true));
+    renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, () => void art.refill().then(init).then(() => (this.dark = false)));
     this.fx.solid = (x, y) => {
       if (x < 1 || x > W - 1) return true;
       const c = this.cell(x, y);
@@ -677,6 +681,7 @@ export class MineScene extends Phaser.Scene {
   }
 
   private paint(): void {
+    if (this.dark) return;
     // Мир закрыт лентой: видеокарта занята её снимками.
     if (this.map.shown) return void this.map.update();
     const t0 = performance.now();
@@ -684,7 +689,7 @@ export class MineScene extends Phaser.Scene {
     const { view: v, smelters } = this;
     if (this.late) {
       this.mine.assets.adopt(this.late);
-      this.start.art.add(this.late);
+      this.start.art.release();
       this.tags.renew();
       this.hud.renew();
       this.tools.renew();

@@ -4,6 +4,9 @@
   --ink: #2d1a2e;
   --sun: #ffc933;
   --brass: #d9a441;
+  /* Вырез сверху и полоска «домой» снизу. На Android числа приходят от приложения, src/lifecycle.ts. */
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
   /* Латунный ободок: свет сверху слева, как у печи и люка. */
   --rim: linear-gradient(150deg, #ffe9ac 0%, #dca445 38%, #8f5a22 72%, #c98f3a 100%) border-box;
 }
@@ -46,7 +49,7 @@ body {
 #perf {
   position: absolute;
   z-index: 2;
-  top: calc(18cqw + env(safe-area-inset-top));
+  top: calc(18cqw + var(--top));
   left: 2cqw;
   margin: 0;
   padding: 6px 8px;
@@ -69,7 +72,7 @@ body {
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: calc(2.5cqw + env(safe-area-inset-top)) 2.5cqw calc(2.5cqw + env(safe-area-inset-bottom));
+  padding: calc(2.5cqw + var(--top)) 2.5cqw calc(2.5cqw + var(--bottom));
   color: #f4e4c4;
   font-weight: 900;
   text-shadow: 0 0.5cqw 0.4cqw #000c, 0 0 1.6cqw #0009;
@@ -238,7 +241,7 @@ body {
   z-index: 1;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: calc(19cqw + env(safe-area-inset-top)) 0 calc(25cqw + env(safe-area-inset-bottom));
+  padding: calc(19cqw + var(--top)) 0 calc(25cqw + var(--bottom));
   background: radial-gradient(circle at 50% 30%, #2a1d15, #0d0907 75%);
   -webkit-overflow-scrolling: touch;
 }
@@ -512,7 +515,7 @@ body {
   gap: 3cqw;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: calc(18cqw + env(safe-area-inset-top)) 3cqw calc(24cqw + env(safe-area-inset-bottom));
+  padding: calc(18cqw + var(--top)) 3cqw calc(24cqw + var(--bottom));
   background:
     linear-gradient(#0d080599, #0d0805dd),
     repeating-linear-gradient(90deg, #3a2618 0 13.6cqw, #1c110a 13.6cqw 14cqw, #342215 14cqw 27.6cqw, #1c110a 27.6cqw 28cqw);
@@ -822,7 +825,7 @@ header + .row {
   z-index: 4;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: calc(5cqw + env(safe-area-inset-top)) 4cqw calc(5cqw + env(safe-area-inset-bottom));
+  padding: calc(5cqw + var(--top)) 4cqw calc(5cqw + var(--bottom));
   background: #0a0604d9;
 }
 
@@ -984,7 +987,7 @@ header + .row {
 
 #gear {
   position: absolute;
-  top: calc(2.5cqw + env(safe-area-inset-top));
+  top: calc(2.5cqw + var(--top));
   right: 2.5cqw;
   display: grid;
   place-items: center;
@@ -1020,7 +1023,7 @@ header + .row {
 
 #tools .tool {
   position: absolute;
-  top: calc(2.5cqw + env(safe-area-inset-top));
+  top: calc(2.5cqw + var(--top));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1198,7 +1201,7 @@ header + .row {
 /* Бригадир: портрет и короткая фраза под глубиной. */
 #say {
   position: absolute;
-  top: calc(16cqw + env(safe-area-inset-top));
+  top: calc(16cqw + var(--top));
   right: 4cqw;
   left: 4cqw;
   display: flex;
@@ -1241,7 +1244,7 @@ header + .row {
 /* Табличка с находкой под глубиной. */
 #found {
   position: absolute;
-  top: calc(17cqw + env(safe-area-inset-top));
+  top: calc(17cqw + var(--top));
   left: 50%;
   display: flex;
   align-items: center;
@@ -1278,7 +1281,7 @@ header + .row {
 /* Переключатели стенда ?lab=1. */
 #lab {
   position: absolute;
-  top: calc(6px + env(safe-area-inset-top));
+  top: calc(6px + var(--top));
   right: 6px;
   z-index: 2;
   display: flex;

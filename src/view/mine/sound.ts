@@ -58,6 +58,14 @@ export class Sound {
     document.addEventListener('visibilitychange', () => {
       if (this.c instanceof AudioContext) void (document.hidden ? this.c.suspend() : this.c.resume());
     });
+    // Звонок или Siri на iPhone отбирают звук насовсем: старый контекст молчит. Новый соберётся при первом касании.
+    window.addEventListener('audio-reset', () => {
+      if (this.c instanceof AudioContext) void this.c.close();
+      this.c = this.loops = this.music = null;
+    });
+    // Беззвучный режим телефона глушит и игру, а чужую музыку игра не прерывает.
+    const { audioSession } = navigator as { audioSession?: { type: string } };
+    if (audioSession) audioSession.type = 'ambient';
   }
 
   private wake(): void {

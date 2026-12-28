@@ -12,9 +12,9 @@ const build = (): string => {
   }
 };
 
-export default defineConfig(({ command, isPreview }) => ({
-  // GitHub Pages: игра живёт по адресу /glassdeep/, dev-сервер — в корне, vite preview — как на Pages.
-  base: command === 'build' || isPreview ? '/glassdeep/' : '/',
+export default defineConfig(({ command, isPreview, mode }) => ({
+  // GitHub Pages: игра живёт по адресу /glassdeep/, dev-сервер — в корне, vite preview — как на Pages. В приложении пути относительные.
+  base: mode === 'app' ? './' : command === 'build' || isPreview ? '/glassdeep/' : '/',
   define: { __VERSION__: JSON.stringify(`${version} (${build()})`) },
   build: { chunkSizeWarningLimit: 2000 },
   // Тесты прогоняют мир целиком. На загруженной машине это дольше обычных пяти секунд.

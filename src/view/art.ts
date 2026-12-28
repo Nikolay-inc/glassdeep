@@ -39,7 +39,12 @@ export const artUrl = (name: string): string => `${import.meta.env.BASE_URL}art/
 export type Pictures = Map<string, HTMLImageElement>;
 
 export class Art {
-  constructor(private readonly images: Pictures) {}
+  /** null — картинка уже на видеокарте, распакованная копия отпущена: вместе они заняли бы сотни мегабайт. */
+  private readonly images: Map<string, HTMLImageElement | null>;
+
+  constructor(images: Pictures) {
+    this.images = images;
+  }
 
   /** Всё, что понадобится глубже и ещё не загружено. Картинки встанут на место, когда их отдадут в add. */
   later(): Promise<Pictures> {
@@ -50,12 +55,28 @@ export class Art {
     for (const [name, image] of more) this.images.set(name, image);
   }
 
+  /** Всё на видеокарте: распакованные копии больше не нужны. */
+  release(): void {
+    for (const name of this.images.keys()) this.images.set(name, null);
+  }
+
+  /** Видеокарта забыла картинки, например iPhone отобрал память у свёрнутой игры. Загружаем их снова. */
+  async refill(): Promise<void> {
+    this.add(await load([...this.images.keys()]));
+  }
+
   has(...names: string[]): boolean {
     return names.every((n) => this.images.has(n));
   }
 
   image(name: string): HTMLImageElement | null {
-    return this.images.get(name) ?? null;
+    const had = this.images.get(name);
+    if (had !== null) return had ?? null;
+    // Значок для таблички. Файл браузер помнит, поэтому он появляется сразу.
+    const image = new Image();
+    image.src = artUrl(name);
+    this.images.set(name, image);
+    return image;
   }
 
   /** Все загруженные картинки с таким началом имени, например все камни. */

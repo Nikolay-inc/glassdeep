@@ -16,10 +16,11 @@ let away = false;
 /** К системе обращаемся по одному: снять можно только то, что уже поставлено. */
 let queue: Promise<void> = Promise.resolve();
 const inTurn = (job: () => Promise<void>): Promise<void> => (queue = queue.then(job).catch(() => undefined));
-const plugin = async () => (await import('@capacitor/local-notifications')).LocalNotifications;
+// Сам плагин из async-функции возвращать нельзя: у него «есть» любой метод, и промис принял бы его за другой промис и завис.
+const load = () => import('@capacitor/local-notifications');
 
 async function drop(): Promise<void> {
-  const notes = await plugin();
+  const { LocalNotifications: notes } = await load();
   await notes.cancel({ notifications: IDS.map((id) => ({ id })) });
   await notes.removeAllDeliveredNotifications();
 }
@@ -27,13 +28,19 @@ async function drop(): Promise<void> {
 /** Спросить разрешение у системы. */
 export async function askNotify(): Promise<boolean> {
   if (!isNative()) return false;
-  const ok = await (await plugin())
-    .requestPermissions()
-    .then((r) => r.display === 'granted')
-    .catch(() => false);
+  const { LocalNotifications } = await load();
+  const ok = await LocalNotifications.requestPermissions().then(
+    (r) => r.display === 'granted',
+    () => false,
+  );
   change({ notify: ok, asked: true });
   return ok;
 }
+
+/** Первый подарок дня взят — самое время предложить напоминание. Спрашиваем один раз, дальше решает переключатель. */
+export const offerNotify = (): void => {
+  if (isNative() && !settings.asked && !settings.notify) void askNotify();
+};
 
 export async function scheduleNotes(world: World, now = Date.now()): Promise<void> {
   if (!isNative()) return;
@@ -43,7 +50,8 @@ export async function scheduleNotes(world: World, now = Date.now()): Promise<voi
   planned = list.map((n) => n.at);
   await inTurn(async () => {
     if (!away) return;
-    await (await plugin()).schedule({ notifications: list.map((n, i) => ({ id: IDS[i], title: 'Glassdeep', body: tk(`note_${n.kind}`), schedule: { at: new Date(n.at) } })) });
+    const { LocalNotifications } = await load();
+    await LocalNotifications.schedule({ notifications: list.map((n, i) => ({ id: IDS[i], title: 'Glassdeep', body: tk(`note_${n.kind}`), schedule: { at: new Date(n.at) } })) });
     // Вернулись, пока ставили.
     if (!away) await drop();
   });

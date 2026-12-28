@@ -3,6 +3,7 @@
 import { DRIFT_FROM, DRIFT_PRIZE, GIFTS, TASK_PRIZE, type Loot } from '../../core/rewards';
 import { METRES, type World } from '../../core/world';
 import { t, tk } from '../../i18n';
+import { offerNotify } from '../../notify';
 import type { Art } from '../art';
 import { button, icon, items, make } from './dom';
 
@@ -71,6 +72,7 @@ export class Board {
         if (!loot) return;
         this.host.gain(loot, y);
         this.fill();
+        offerNotify();
       }, make('small', '', `${i + 1}`), ...this.loot(g));
       slot.disabled = !ready;
       slot.classList.toggle('past', past);

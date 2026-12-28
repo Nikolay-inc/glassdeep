@@ -3,6 +3,7 @@ import { BUILDINGS, INCOME } from '../src/core/town';
 import { World } from '../src/core/world';
 import { prefsDisk } from '../src/disk';
 import { LANGS, format, pseudo, setLocale, systemLang, t } from '../src/i18n';
+import { insets } from '../src/lifecycle';
 import { MOST, planNotes } from '../src/notes';
 import { parseSettings } from '../src/settings';
 import { today } from '../src/storage';
@@ -104,4 +105,10 @@ describe('напоминания', () => {
   it('новичка не трогает', () => {
     expect(planNotes(World.at(1), noon)).toEqual([]);
   });
+});
+
+it('отступы Android читаются из строки, а мусор — это ноль', () => {
+  expect(insets('24,0,48,0')).toEqual([24, 48]);
+  expect(insets('24.5')).toEqual([24.5, 0]);
+  expect([insets(undefined), insets('a,b,-3,c')]).toEqual([[0, 0], [0, 0]]);
 });
