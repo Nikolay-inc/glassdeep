@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, linesOf, type MineEvent, type Point, type Step } from '../core/mine';
+import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, type MineEvent, type Point, type Step } from '../core/mine';
 import { BLAST } from '../core/devices';
 import { FINDS } from '../core/finds';
 import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sand';
@@ -9,6 +9,7 @@ import type { Art, Pictures } from './art';
 import { CELL, Camera, GROUND } from './camera';
 import { Controls } from './controls';
 import { Fx } from './mine/fx';
+import { Guide } from './mine/guide';
 import { CABIN, Lift } from './mine/lift';
 import { MineMap } from './mine/map';
 import { Museum } from './mine/museum';
@@ -31,8 +32,6 @@ const WAKE = 20;
 const SAVE_EVERY = 3;
 /** В каком порядке показывать запасы. */
 const METALS = ['quartz', 'iron', 'copper', 'gold'] as const;
-/** Подсказка: сколько ждать, сколько кирка едет и сколько отдыхает, секунды. */
-const HINT = { wait: 1.6, move: 2.4, pause: 1, step: 8 } as const;
 
 export interface Start {
   world: World;
@@ -42,6 +41,8 @@ export interface Start {
   perf: boolean;
   /** Стенд: переключатели картинки, мир не сохраняется. */
   lab: boolean;
+  /** Какие подсказки бригадир уже дал. */
+  seen: Set<string>;
   save: (cy: number) => void;
 }
 
@@ -79,9 +80,9 @@ export class MineScene extends Phaser.Scene {
   private flash: { x: number; y: number; t: number } | null = null;
   /** Находка летит в клеть. */
   private loot: Flying | null = null;
-  /** Подсказка новичку: где сейчас кирка-призрак и насколько она видна. */
-  private hint: { x: number; y: number; alpha: number; trail: Point[] } | null = null;
-  private idle = 0;
+  private guide!: Guide;
+  /** Первый дом построен: через сколько секунд спускаться обратно. */
+  private descend = 0;
   private counters = { since: 0, frames: 0, sim: 0, draw: 0, worst: 0 };
 
   constructor(private readonly start: Start) {
@@ -137,6 +138,7 @@ export class MineScene extends Phaser.Scene {
       },
       museum: () => this.museum.show(),
     });
+    this.guide = new Guide(world, art, this.start.seen);
     const covered = (on: boolean): void => {
       this.controls.cancel();
       this.hud.mapped(on);
@@ -260,6 +262,8 @@ export class MineScene extends Phaser.Scene {
   private build(i: number): void {
     if (this.town.busy || !this.world.build(i)) return;
     this.town.raise(i);
+    this.guide.hush();
+    if (this.world.built.length === 1 && this.world.current < 5) this.descend = RAISE.end + 0.6;
     this.view.lookAt(this.town.tags[i].x);
     this.audio.gate(true);
     window.setTimeout(() => this.audio.ingot(), RAISE.clear * 1000);
@@ -353,7 +357,11 @@ export class MineScene extends Phaser.Scene {
       this.lift.send([{ name: this.loot.name, w: w * 0.8, h: h * 0.8 }]);
       this.loot = null;
     }
-    this.teach(dt);
+    this.guide.update(dt, { away: this.map.shown || this.museum.shown || this.start.lab, inTown: view.inTown, here: Math.abs(view.cy - view.frame(world.current)) < 60, digging: !!controls.brush });
+    if (this.descend > 0 && (this.descend -= dt) <= 0) {
+      this.guide.say('Теперь есть где отдохнуть. А мы — глубже');
+      view.goTo(view.frame(world.current), 2.4);
+    }
     this.light(dt);
     this.town.update(GROUND, view.left, now / 1000, dt, fx);
     this.stage(now / 1000, dt);
@@ -371,34 +379,9 @@ export class MineScene extends Phaser.Scene {
     if (now - this.savedAt > SAVE_EVERY * 1000) this.save(false);
   }
 
-  /** На первом участке кирка сама показывает путь от песка к бункеру, пока игрок не копнул. */
-  private teach(dt: number): void {
-    const { world, controls } = this;
-    const s = world.here;
-    const waits = s.index === 0 && !s.won && s.phase === 'play' && s.dug === 0 && !controls.brush && !this.map.shown && !this.start.lab;
-    this.idle = waits ? this.idle + dt : 0;
-    this.hint = null;
-    const t = (this.idle - HINT.wait) % (HINT.move + HINT.pause);
-    if (this.idle < HINT.wait || t > HINT.move) return;
-    const line = linesOf(s.plan.solution)[0];
-    const spans = line.slice(1).map(([x, y], i) => Math.hypot(x - line[i][0], y - line[i][1]));
-    const at = (way: number): Point => {
-      let i = 0;
-      while (i < spans.length - 1 && way > spans[i]) way -= spans[i++];
-      const [[ax, ay], [bx, by]] = [line[i], line[i + 1]];
-      const q = Math.min(1, way / spans[i]);
-      return [ax + (bx - ax) * q, ay + (by - ay) * q];
-    };
-    const k = t / HINT.move;
-    const gone = k * k * (3 - 2 * k) * spans.reduce((a, b) => a + b, 0);
-    const [x, y] = at(gone);
-    const trail = Array.from({ length: Math.floor(gone / HINT.step) }, (_, i) => at(i * HINT.step));
-    this.hint = { x, y, trail, alpha: Math.min(1, t * 4, (HINT.move - t) * 4) };
-  }
-
   private light(dt: number): void {
     const l = this.lamp;
-    const at = this.controls.brush ?? this.hint;
+    const at = this.controls.brush ?? this.guide.hint;
     if (at) {
       l.x += (at.x - l.x) * Math.min(1, dt * 16);
       l.y += (at.y - l.y) * Math.min(1, dt * 16);
@@ -442,7 +425,12 @@ export class MineScene extends Phaser.Scene {
     if (l.t < LOADED + 0.55) return;
     this.leaving = null;
     if (Math.abs(this.view.cy - this.view.frame(l.section)) > 60) return;
-    if (this.world.current > l.section) {
+    if (this.world.current > l.section && this.world.lot(0) === 'ready') {
+      // Первый дом: камера сама показывает, зачем нужны слитки.
+      this.view.goTo(this.view.town, 2.6);
+      this.view.lookAt(this.town.tags[0].x);
+      this.resetLamp();
+    } else if (this.world.current > l.section) {
       this.view.goTo(this.view.frame(this.world.current), 1.8);
       this.resetLamp();
     } else this.view.goTo(this.view.town, 2.6);
@@ -454,6 +442,7 @@ export class MineScene extends Phaser.Scene {
   private on(e: MineEvent): void {
     const s = this.world.section(e.section)!;
     const y0 = e.section * ROWS;
+    this.guide.on(e);
     if (e.type === 'fall' || e.type === 'melt' || e.type === 'fail') this.controls.cancel();
     if (e.type === 'full') {
       const h = s.hoppers[e.hopper];
@@ -541,8 +530,10 @@ export class MineScene extends Phaser.Scene {
     this.late = null;
     const shown = [...smelters.values()];
     const f = this.frame(time, v.top, v.rows, shown, this.lift.draw(v.top, v.top + v.rows, time));
-    if (this.hint) {
-      const { x, y, alpha, trail } = this.hint;
+    if (this.guide.hint) {
+      const { x, y, alpha, trail, ring } = this.guide.hint;
+      const r = 7 + ring * 16;
+      if (ring > 0) f.front.push({ name: 'dot', x: x - 2 - r, y: y + 2 - r, w: r * 2, h: r * 2, self: 1, tint: [1, 1, 1, alpha * (1 - ring) * 0.9] });
       for (const [dx, dy] of trail) f.front.push({ name: 'dot', x: dx - 3, y: dy - 3, w: 6, h: 6, self: 1, tint: [1, 1, 1, alpha] });
       f.front.push({ name: 'ic_pickaxe', x: x - 8, y: y - 9, w: 32, h: 32, self: 1, tint: [2.7, 2.5, 2.2, alpha] });
     }

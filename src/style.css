@@ -595,6 +595,49 @@ body {
   font-size: 4.2cqw;
 }
 
+/* Бригадир: портрет и короткая фраза под глубиной. */
+#say {
+  position: absolute;
+  top: calc(16cqw + env(safe-area-inset-top));
+  right: 4cqw;
+  left: 4cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(-4cqw) scale(0.94);
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+#say.on {
+  opacity: 1;
+  transform: none;
+}
+
+#say-face {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 15cqw;
+  height: 15cqw;
+  margin-right: -5cqw;
+  border: 0.8cqw solid #b98a45;
+  border-radius: 50%;
+  background: #3a2a1c center top / cover;
+  box-shadow: 0 1cqw 2cqw #000b, inset 0 0 2cqw #000a;
+}
+
+#say p {
+  margin: 0;
+  padding: 2cqw 4cqw 2.2cqw 7cqw;
+  border: 0.6cqw solid #8f6a35;
+  border-radius: 2.4cqw;
+  background: #1d1611ee;
+  font-size: 4.3cqw;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
 /* Табличка с находкой под глубиной. */
 #found {
   position: absolute;

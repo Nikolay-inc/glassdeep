@@ -28,6 +28,7 @@
     "b_watertower": { "h": 80, "relief": 0.6 },
     "b_headframe": { "h": 140, "relief": 0.7 },
     "foreman": { "h": 24, "relief": 0.6 },
+    "face": { "w": 18, "crop": ["foreman", 0.351, 0, 0.744, 0.185] },
     "lift": { "w": 12, "relief": 0.8 },
     "hatch": { "w": 24, "relief": 1 },
     "ui_*": { "w": 48 },

@@ -60,6 +60,7 @@
   "detonator.n": {"v":"cd02532a","bytes":7234,"w":115,"h":504},
   "dynamite": {"v":"1aec23fb","bytes":6210,"w":114,"h":168,"cells":[9.46,14]},
   "dynamite.n": {"v":"e0960c9d","bytes":6194,"w":114,"h":504},
+  "face": {"v":"76f9d9be","bytes":13684,"w":216,"h":216,"cells":[18,18]},
   "firebox": {"v":"24b20f43","bytes":38740,"w":684,"h":553,"cells":[57,46.09]},
   "firebox.back": {"v":"c5929efd","bytes":35970,"w":684,"h":553},
   "firebox.hole": {"v":"6dc8be86","bytes":3132,"w":684,"h":553},

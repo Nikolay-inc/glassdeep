@@ -184,6 +184,17 @@ export async function build({ root = '.', quiet = false } = {}) {
   // Замена уходит целиком вместе со своими масками, как только у картинки появился настоящий файл.
   const stubs = pngs(at('art-src/stub')).filter((n) => !own.has(whole(n)));
   const files = new Map([...stubs.map((n) => [n, at('art-src/stub', `${n}.png`)]), ...[...own].map((n) => [n, at('art-src/cut', `${n}.png`)])]);
+  // Вырезки: портрет бригадира берётся с той же картинки, что и он сам.
+  for (const [name, { crop }] of Object.entries(sizes)) {
+    const from = crop && files.get(crop[0]);
+    if (!from) continue;
+    const { width: w, height: h } = await sharp(from).metadata();
+    const [x0, y0, x1, y1] = [crop[1] * w, crop[2] * h, crop[3] * w, crop[4] * h].map(Math.round);
+    const file = at('node_modules/.cache', `${name}.png`);
+    mkdirSync(at('node_modules/.cache'), { recursive: true });
+    await sharp(from).extract({ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }).png().toFile(file);
+    files.set(name, file);
+  }
   const out = at('public/art');
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
