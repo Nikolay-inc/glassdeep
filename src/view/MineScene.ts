@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, type MineEvent, type Point } from '../core/mine';
+import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, linesOf, type MineEvent, type Point } from '../core/mine';
 import { DIRT, EMPTY, STEPS_PER_SECOND, STONE, W, WALL } from '../core/sand';
 import type { World } from '../core/world';
 import type { Art } from './art';
@@ -221,7 +221,7 @@ export class MineScene extends Phaser.Scene {
   /** Прокопать участок по решению: удобно смотреть и снимать, не водя пальцем. */
   demo(): void {
     const y0 = this.world.current * ROWS;
-    this.show = { lines: this.world.here.plan.solution.map((l) => l.map(([x, y]) => [x, y + y0] as const)), line: 0, at: 0 };
+    this.show = { lines: linesOf(this.world.here.plan.solution).map((l) => l.map(([x, y]) => [x, y + y0] as const)), line: 0, at: 0 };
   }
 
   private playDemo(dt: number): void {
@@ -297,7 +297,7 @@ export class MineScene extends Phaser.Scene {
     this.hint = null;
     const t = (this.idle - HINT.wait) % (HINT.move + HINT.pause);
     if (this.idle < HINT.wait || t > HINT.move) return;
-    const line = s.plan.solution[0];
+    const line = linesOf(s.plan.solution)[0];
     const spans = line.slice(1).map(([x, y], i) => Math.hypot(x - line[i][0], y - line[i][1]));
     const at = (way: number): Point => {
       let i = 0;

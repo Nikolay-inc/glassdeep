@@ -7,6 +7,8 @@ export const STONE = 1;
 export const DIRT = 2;
 /** Невидимая на картинке стенка: бункеры и ствол. */
 export const WALL = 3;
+/** Твёрдая порода: сплошной пласт, киркой не берётся, только динамитом. */
+export const HARD = 4;
 /** С этого числа начинаются материалы, см. materials.ts. */
 export const LOOSE = 32;
 

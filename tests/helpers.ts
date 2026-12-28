@@ -1,44 +1,15 @@
-import { CAVE, ROWS, SIZE, type Plan, type Point } from '../src/core/mine';
+import { play, runUntil } from '../src/core/bots';
+import { CAVE, ROWS, SIZE, type Plan } from '../src/core/mine';
 import { DIRT, EMPTY, LOOSE, SandGrid, W } from '../src/core/sand';
 import type { World } from '../src/core/world';
 
-/** Ведёт «палец» по линиям на текущем участке: 90 клеток в секунду, 60 касаний в секунду. */
-export function drag(world: World, lines: readonly (readonly Point[])[], shift: () => [number, number] = () => [0, 0]): void {
-  const i = world.current;
-  const section = world.here;
-  for (const line of lines) {
-    const pts = line.map(([x, y]) => {
-      const [dx, dy] = shift();
-      return [x + dx, y + dy + i * ROWS];
-    });
-    let [px, py] = pts[0];
-    for (const [x, y] of pts.slice(1)) {
-      const n = Math.max(1, Math.round(Math.hypot(x - px, y - py) / 1.5));
-      const [sx, sy] = [px, py];
-      for (let j = 1; j <= n && section.phase === 'play'; j++) {
-        const [nx, ny] = [sx + ((x - sx) * j) / n, sy + ((y - sy) * j) / n];
-        world.dig(px, py, nx, ny);
-        [px, py] = [nx, ny];
-        for (let t = 0; t < 4 && section.phase === 'play'; t++) world.tick();
-      }
-    }
-  }
-}
-
-/** Крутит мир, пока условие не выполнится. */
-export function runUntil(world: World, done: () => boolean, maxSteps = 240 * 60): boolean {
-  for (let i = 0; i < maxSteps; i++) {
-    if (done()) return true;
-    world.tick();
-  }
-  return done();
-}
+export { play as drag, runUntil };
 
 /** Проходит текущий участок по решению из его файла. */
 export function pass(w: World, shift?: () => [number, number]): boolean {
   const s = w.here;
   w.setAwake(s.index, s.index);
-  drag(w, s.plan.solution, shift);
+  play(w, s.plan.solution, shift);
   return runUntil(w, () => s.phase !== 'play') && s.phase === 'melt' && runUntil(w, () => s.won);
 }
 

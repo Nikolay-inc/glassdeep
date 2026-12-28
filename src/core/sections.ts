@@ -1,7 +1,8 @@
 /** Участки из файлов sections/*.json. Номер файла — порядок сверху вниз. */
 
-import { MATERIALS } from './materials';
-import { CAVE, SHAFT, type Plan } from './mine';
+import { BLAST, HATCH, POCKET, SPLIT } from './devices';
+import { MATERIALS, PARTS } from './materials';
+import { CAVE, SHAFT, linesOf, type Plan } from './mine';
 
 const files = import.meta.glob<Plan>('../../sections/*.json', { eager: true, import: 'default' });
 
@@ -19,12 +20,20 @@ export function problems(p: Plan): string[] {
     need(h.cx >= 28 && h.cx <= SHAFT - 28, `бункер ${h.takes} на ${h.cx} не помещается`);
     need(!i || h.cx - at[i - 1].cx >= 55, `бункеры на ${at[i - 1]?.cx} и ${h.cx} стоят внахлёст`);
   });
-  for (const h of p.hoppers ?? []) need(!!h.filled || p.deposits.some((d) => d.of === h.takes), `для бункера ${h.takes} нет залежи`);
+  for (const h of p.hoppers ?? []) for (const [of] of PARTS[h.takes] ?? []) need(!!h.filled || p.deposits.some((d) => d.of === of), `для бункера ${h.takes} нет залежи`);
   for (const d of p.deposits ?? []) {
     need(MATERIALS.includes(d.of), `неизвестный материал ${d.of}`);
-    need(p.hoppers.some((h) => h.takes === d.of && !h.filled), `залежь ${d.of} некуда сыпать`);
+    need(p.hoppers.some((h) => !h.filled && PARTS[h.takes].some(([of]) => of === d.of)), `залежь ${d.of} некуда сыпать`);
   }
-  for (const line of p.solution ?? []) for (const [x, y] of line) need(x > 4 && x < SHAFT - 4 && y > 0 && y <= CAVE + 6, `точка решения ${x},${y} вне участка`);
+  for (const line of linesOf(p.solution ?? [])) for (const [x, y] of line) need(x > 4 && x < SHAFT - 4 && y > 0 && y <= CAVE + 6, `точка решения ${x},${y} вне участка`);
+  for (const step of p.solution ?? []) if ('tap' in step) need(!!p.devices?.[step.tap], `в решении тап по устройству ${step.tap}, а его нет`);
+  for (const d of p.devices ?? []) {
+    if (d.kind === 'gate') {
+      need(d.from >= 0 && d.to <= SHAFT && d.cx - HATCH >= d.from && d.cx + HATCH <= d.to, `люк на ${d.cx} шире своего полка`);
+      need(d.y - POCKET > 0 && d.y + POCKET < CAVE - 8, `полок на строке ${d.y} не помещается`);
+    } else if (d.kind === 'charge') need(d.y - BLAST > 0 && d.y + BLAST < CAVE, `динамит на строке ${d.y} достанет до пещеры`);
+    else need(d.cx - SPLIT.half > 4 && d.cx + SPLIT.half < SHAFT - 4 && d.y > 8 && d.y + SPLIT.h < CAVE - 12, `разделитель на ${d.cx},${d.y} не помещается`);
+  }
   return bad;
 }
 

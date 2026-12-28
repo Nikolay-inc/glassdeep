@@ -1,7 +1,8 @@
 /** Участок шахты 180×272: залежи неправильной формы, бункеры, валуны, пещера с плавильней, плавка и обвал. Без Phaser и DOM. */
 
-import { MATERIALS, cellOf, materialOf, type Material } from './materials';
-import { DIRT, EMPTY, LOOSE, STEPS_PER_SECOND, STONE, SandGrid, W, WALL, type GridSize } from './sand';
+import { FUSE, HATCH, SPENT, SPLIT, blast, flip, flowing, initial, place, swing, type Device } from './devices';
+import { MATERIALS, PARTS, SLACK, cellOf, materialOf, type Load, type Material } from './materials';
+import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, SandGrid, W, WALL, type GridSize } from './sand';
 
 export const ROWS = 272;
 /** Верх пещеры с плавильней: ниже не копают. */
@@ -22,22 +23,32 @@ export const FILL = 0.65;
 export const SPARE = 1.5;
 
 export type Point = readonly [number, number];
+/** Шаг решения: ход киркой, тап по устройству или пауза в секундах. */
+export type Step = readonly Point[] | { tap: number } | { wait: number };
+/** Только ходы, без тапов: для подсказок и показа. */
+export const linesOf = (steps: readonly Step[]): (readonly Point[])[] => steps.filter((s): s is readonly Point[] => Array.isArray(s));
 
 export interface Plan {
   /** Центр бункера и что он принимает. Уголь идёт в топку. filled — уже засыпан до риски: образец для новичка. */
-  hoppers: readonly { cx: number; takes: Material; filled?: boolean }[];
-  /** Залежи: примерный центр и полуоси; настоящий размер подгоняется под нужный объём. lean — наклон жилы. */
-  deposits: readonly { of: Material; cx: number; cy: number; rx: number; ry: number; lean?: number }[];
+  hoppers: readonly { cx: number; takes: Load; filled?: boolean }[];
+  /**
+   * Залежи: примерный центр и полуоси; настоящий размер подгоняется под нужный объём. lean — наклон жилы.
+   * part — точный объём в долях одного бункера: так отмеряют уголь для стали.
+   */
+  deposits: readonly { of: Material; cx: number; cy: number; rx: number; ry: number; lean?: number; part?: number }[];
   boulders: readonly { cx: number; cy: number; rx: number; ry: number }[];
   /** Прочность кирки: сколько клеток породы она выдержит. */
   pick: number;
-  solution: readonly (readonly Point[])[];
+  /** Пласты твёрдой породы на всю ширину: середина и толщина. */
+  bands?: readonly { y: number; h: number }[];
+  devices?: readonly Device[];
+  solution: readonly Step[];
   seed: number;
 }
 
 export interface Hopper {
   cx: number;
-  takes: Material;
+  takes: Load;
   /** Клетки полости сверху вниз и стенки. */
   cells: number[];
   walls: number[];
@@ -109,6 +120,28 @@ export interface Vein {
   size: number;
 }
 
+/** Сколько клеток в полости бункера и сколько из них засыпать. */
+export const HOPPER_CELLS = Array.from({ length: HOPPER_H }, (_, r) => 2 * Math.ceil(hopperHalf(r) - 0.5)).reduce((a, b) => a + b, 0);
+export const NEED = Math.floor(HOPPER_CELLS * FILL);
+
+/** Очертания всех залежей участка: размер подобран так, чтобы материала было с нужным запасом. */
+export function depositShapes(plan: Pick<Plan, 'hoppers' | 'deposits' | 'seed'>): [number, number, number][][] {
+  return plan.deposits.map((d, i) => {
+    const rest = plan.deposits.filter((o) => o.of === d.of && !o.part);
+    const share = rest.reduce((n, o) => n + o.rx * o.ry, 0);
+    const parts = plan.hoppers.filter((h) => !h.filled).flatMap((h) => PARTS[h.takes]).reduce((n, [of, k]) => n + (of === d.of ? k : 0), 0);
+    const measured = plan.deposits.reduce((n, o) => n + (o.of === d.of ? (o.part ?? 0) : 0), 0);
+    const need = d.part ? NEED * d.part : NEED * (parts - (measured ? 1 / 3 : 0)) * SPARE * ((d.rx * d.ry) / share);
+    let [lo, hi] = [0.3, 2.5];
+    for (let n = 0; n < 18; n++) {
+      const mid = (lo + hi) / 2;
+      if (area(depositRows(d, mid, plan.seed * 31 + i)) < need) lo = mid;
+      else hi = mid;
+    }
+    return depositRows(d, hi, plan.seed * 31 + i);
+  });
+}
+
 export interface Built {
   g: Uint8Array;
   hoppers: Hopper[];
@@ -139,6 +172,14 @@ export function build(plan: Plan): Built {
     }
   }
 
+  plan.bands?.forEach(({ y, h }, i) => {
+    const [a, b] = [ripple(plan.seed + 31 + i), ripple(plan.seed + 41 + i)];
+    for (let x = 0; x < SHAFT; x++) {
+      const [top, bottom] = [y - h / 2 + 1.8 * a(x * 0.09), y + h / 2 + 1.8 * b(x * 0.09)];
+      for (let row = Math.max(0, Math.ceil(top)); row < bottom; row++) if (g[row * W + x] === DIRT) g[row * W + x] = HARD;
+    }
+  });
+
   const hoppers = plan.hoppers.map(({ cx, takes, filled }): Hopper => {
     const cells: number[] = [];
     const walls: number[] = [];
@@ -155,22 +196,14 @@ export function build(plan: Plan): Built {
       }
     }
     const need = Math.floor(cells.length * FILL);
-    if (filled) for (const k of cells.slice(-need)) g[k] = cellOf(takes, (rnd() * 32) | 0);
+    if (filled && takes !== 'steel') for (const k of cells.slice(-need)) g[k] = cellOf(takes, (rnd() * 32) | 0);
     return { cx, takes, cells, walls, need, line: Math.floor(cells[cells.length - need] / W), good: 0, bad: 0, full: false };
   });
 
   const veins: Vein[] = [];
+  const shapes = depositShapes(plan);
   plan.deposits.forEach((d, i) => {
-    const share = plan.deposits.filter((o) => o.of === d.of).reduce((n, o) => n + o.rx * o.ry, 0);
-    const need = hoppers.reduce((n, h, k) => n + (h.takes === d.of && !plan.hoppers[k].filled ? h.need : 0), 0) * SPARE * ((d.rx * d.ry) / share);
-    // Подбираем размер так, чтобы материала было ровно с нужным запасом.
-    let [lo, hi] = [0.3, 2.5];
-    for (let n = 0; n < 18; n++) {
-      const mid = (lo + hi) / 2;
-      if (area(depositRows(d, mid, plan.seed * 31 + i)) < need) lo = mid;
-      else hi = mid;
-    }
-    const rows = depositRows(d, hi, plan.seed * 31 + i);
+    const rows = shapes[i];
     for (const [y, l, r] of rows) {
       for (let x = l; x < r; x++) if (y < CAVE - 6 && g[y * W + x] === DIRT) g[y * W + x] = cellOf(d.of, (rnd() * 32) | 0);
     }
@@ -187,6 +220,7 @@ export function build(plan: Plan): Built {
     const [top, left, right] = rows[rows.length - 1];
     for (let x = left; x < right; x++) if (spot() < 0.4) { const far = reach(); put(x, top - far, far); }
   });
+  for (const d of plan.devices ?? []) place(g, d);
   return { g, hoppers, veins: veins.filter((v) => v.x > 3 && v.x < SHAFT - 4 && v.y > 3 && v.y < CAVE - 9 && g[v.y * W + v.x] === DIRT) };
 }
 
@@ -207,6 +241,8 @@ export const SPOILED = 0.15;
 export const GAIN = { clean: 4, dirty: 3 } as const;
 /** Столько шагов ничего не движется — значит, всё улеглось. */
 const SETTLED = 70;
+/** С устройствами игра ждёт дольше: вдруг игрок ещё думает, что взорвать. */
+const PONDER = sec(6);
 
 export const PHASES = ['play', 'fail', 'fall', 'melt', 'done'] as const;
 export type MinePhase = (typeof PHASES)[number];
@@ -217,6 +253,7 @@ export type MineEvent =
   | { type: 'full'; section: number; hopper: number }
   /** first — слиток отсюда ещё не уезжал: награда даётся один раз. */
   | { type: 'done'; section: number; first: boolean }
+  | { type: 'gate' | 'fuse' | 'blast'; section: number; device: number }
   | { type: 'fail' | 'fall' | 'ready' | 'melt'; section: number };
 
 export interface SavedSection {
@@ -229,6 +266,7 @@ export interface SavedSection {
   reason: Reason;
   won: boolean;
   hoppers: [full: boolean, good: number, bad: number][];
+  devices?: number[];
 }
 
 /** Живой участок: физика, счёт бункеров, плавка и обвал. */
@@ -236,6 +274,8 @@ export class MineSection {
   readonly grid: SandGrid;
   readonly veins: readonly Vein[];
   readonly hoppers: Hopper[];
+  /** Состояние устройств: люк 0 или 1, у динамита — сколько ещё горит фитиль, у разделителя — куда наклонена створка. */
+  readonly devices: number[];
   phase: MinePhase = 'play';
   /** Шаги с начала фазы. */
   t = 0;
@@ -258,6 +298,7 @@ export class MineSection {
     this.grid = new SandGrid(b.g, SIZE);
     this.hoppers = b.hoppers;
     this.veins = b.veins;
+    this.devices = (plan.devices ?? []).map(initial);
     this.count();
     for (const h of this.hoppers) h.full = h.good >= h.need;
   }
@@ -269,6 +310,7 @@ export class MineSection {
 
   tick(): void {
     this.t++;
+    if (this.devices.length && this.phase !== 'fall') this.work();
     switch (this.phase) {
       case 'play':
         this.grid.tick();
@@ -305,6 +347,51 @@ export class MineSection {
     return n;
   }
 
+  /** Тап по устройству. Люк открывается и закрывается, у динамита загорается фитиль. */
+  tap(i: number): boolean {
+    const d = this.plan.devices?.[i];
+    if (!d || d.kind === 'split' || this.phase !== 'play') return false;
+    if (d.kind === 'gate') {
+      this.devices[i] = 1 - this.devices[i];
+      swing(this.grid, d, !!this.devices[i]);
+    } else {
+      if (this.devices[i]) return false;
+      this.devices[i] = FUSE;
+    }
+    this.still = 0;
+    this.emit({ type: d.kind === 'gate' ? 'gate' : 'fuse', section: this.index, device: i });
+    return true;
+  }
+
+  /** Устройство под пальцем: ближайшее, но не дальше near клеток. */
+  deviceAt(x: number, y: number, near = 13): number {
+    let [best, at] = [near, -1];
+    this.plan.devices?.forEach((d, i) => {
+      if (d.kind === 'split' || this.devices[i] === SPENT) return;
+      // По люку удобно попадать и вдоль полка.
+      const dx = Math.max(0, Math.abs(x - d.cx) - (d.kind === 'gate' ? HATCH : 0));
+      const far = Math.sqrt(dx * dx + (y - d.y) ** 2);
+      if (far < best) [best, at] = [far, i];
+    });
+    return at;
+  }
+
+  private work(): void {
+    this.plan.devices!.forEach((d, i) => {
+      if (d.kind === 'charge' && this.devices[i] > 0) {
+        this.still = 0;
+        if (--this.devices[i]) return;
+        this.devices[i] = SPENT;
+        blast(this.grid, d.cx, d.y, CAVE - 6);
+        this.emit({ type: 'blast', section: this.index, device: i });
+      }
+      if (d.kind === 'split' && this.grid.step % SPLIT.swing === 0 && flowing(this.grid.g, d.cx, d.y)) {
+        flip(this.grid, d.cx, d.y, this.devices[i]);
+        this.devices[i] = 1 - this.devices[i];
+      }
+    });
+  }
+
   /** Засыпать участок заново. Во время плавки нельзя: слиток уже льётся. */
   collapse(): boolean {
     if (this.phase === 'melt' || this.phase === 'fall') return false;
@@ -320,9 +407,9 @@ export class MineSection {
     return true;
   }
 
-  /** Сколько слитков дал участок: по одному числу на бункер, топка не считается. */
+  /** Сколько слитков дал участок: по одному числу на бункер, топка не считается. Сталь идёт в запас железа. */
   gains(): { of: Material; n: number }[] {
-    return this.hoppers.filter((h) => h.takes !== 'coal').map((h) => ({ of: h.takes, n: h.bad <= h.need * CLEAN ? GAIN.clean : GAIN.dirty }));
+    return this.hoppers.filter((h) => h.takes !== 'coal').map((h) => ({ of: h.takes === 'steel' ? 'iron' : (h.takes as Material), n: h.bad <= h.need * CLEAN ? GAIN.clean : GAIN.dirty }));
   }
 
   /** Досыпать бункеры до риски и начать плавку. Кнопка стенда. */
@@ -330,7 +417,8 @@ export class MineSection {
     if (this.phase === 'melt') return;
     const rnd = seeded(this.grid.step + 1);
     for (const h of this.hoppers) {
-      for (const k of h.cells) if (k >= h.line * W && !this.grid.g[k]) this.grid.g[k] = cellOf(h.takes, (rnd() * 32) | 0);
+      const parts = PARTS[h.takes];
+      for (const k of h.cells) if (k >= h.line * W && !this.grid.g[k]) this.grid.g[k] = cellOf(parts[rnd() < parts[0][1] ? 0 : 1][0], (rnd() * 32) | 0);
       h.full = true;
     }
     this.grid.wakeAll();
@@ -358,15 +446,22 @@ export class MineSection {
   private count(): void {
     const g = this.grid.g;
     for (const h of this.hoppers) {
-      const want = MATERIALS.indexOf(h.takes);
-      h.good = 0;
-      h.bad = 0;
+      const have = MATERIALS.map(() => 0);
+      let all = 0;
       for (const k of h.cells) {
         const m = materialOf(g[k]);
         if (m < 0) continue;
-        if (m === want) h.good++;
-        else h.bad++;
+        have[m]++;
+        all++;
       }
+      h.good = 0;
+      const parts = PARTS[h.takes];
+      // В шихте материал, которого больше положенной доли, — уже брак. Долю считаем от полного бункера.
+      for (const [of, k] of parts) {
+        const n = have[MATERIALS.indexOf(of)];
+        h.good += parts.length > 1 ? Math.min(n, Math.floor(Math.max(h.need, all) * Math.min(1, k * SLACK))) : n;
+      }
+      h.bad = all - h.good;
     }
   }
 
@@ -382,7 +477,12 @@ export class MineSection {
     if (this.hoppers.every((h) => h.full)) return this.enter('melt');
     if (this.still <= SETTLED) return;
     if (this.short()) return this.lose('short');
-    if (this.dug >= this.plan.pick) this.lose('pick');
+    if (this.dug >= this.plan.pick && (this.still > PONDER || !this.idle())) this.lose('pick');
+  }
+
+  /** Осталось ли что нажать: нетронутый динамит или закрытый люк. */
+  private idle(): boolean {
+    return !!this.plan.devices?.some((d, i) => d.kind !== 'split' && this.devices[i] === 0);
   }
 
   /** В породе осталось меньше, чем ещё нужно бункерам. */
@@ -391,14 +491,27 @@ export class MineSection {
     const have = MATERIALS.map(() => 0);
     for (let k = 0; k < CAVE * W; k++) if (g[k] >= LOOSE) have[materialOf(g[k])]++;
     return MATERIALS.some((name, m) => {
-      const want = this.hoppers.reduce((n, h) => n + (h.takes === name && !h.full ? h.need - h.good - h.bad : 0), 0);
+      const want = this.hoppers.reduce((n, h) => {
+        if (h.full) return n;
+        if (h.takes === name) return n + h.need - h.good - h.bad;
+        if (h.takes !== 'steel') return n;
+        // Шихте хватит и меньшей доли: остальное доберёт второй материал.
+        const other = PARTS.steel.find(([of]) => of !== name);
+        const part = PARTS.steel.find(([of]) => of === name);
+        if (!part || !other) return n;
+        const got = h.cells.reduce((k, c) => k + (materialOf(g[c]) === m ? 1 : 0), 0);
+        return n + Math.max(0, Math.floor(h.need * (1 - other[1] * SLACK - SPOILED)) - got);
+      }, 0);
       return want > have[m];
     });
   }
 
   /** Порода осыпается волной сверху вниз: за фронтом участок уже такой, каким был. */
   private fall(): void {
-    this.fresh ??= build(this.plan).g;
+    if (!this.fresh) {
+      this.fresh = build(this.plan).g;
+      this.plan.devices?.forEach((d, i) => (this.devices[i] = initial(d)));
+    }
     const row = (t: number): number => Math.min(ROWS, Math.floor((t * ROWS) / FALL_SWEEP));
     const [from, to] = [row(this.t - 1), row(this.t)];
     if (to > from) {
@@ -434,7 +547,7 @@ export class MineSection {
 
   /** Всё, кроме клеток, что отличает участок от нетронутого. */
   get marks(): number[] {
-    return [this.grid.step, this.dug, this.t, this.still, +this.won, PHASES.indexOf(this.phase), ...this.hoppers.flatMap((h) => [+h.full, h.good, h.bad])];
+    return [this.grid.step, this.dug, this.t, this.still, +this.won, PHASES.indexOf(this.phase), ...this.hoppers.flatMap((h) => [+h.full, h.good, h.bad]), ...this.devices];
   }
 
   save(): SavedSection {
@@ -450,6 +563,7 @@ export class MineSection {
       reason: this.reason,
       won: this.won,
       hoppers: this.hoppers.map((h) => [h.full, h.good, h.bad]),
+      ...(this.devices.length ? { devices: [...this.devices] } : {}),
     };
   }
 
@@ -465,6 +579,7 @@ export class MineSection {
     this.reason = d.reason;
     this.won = d.won;
     this.hoppers.forEach((h, i) => ([h.full, h.good, h.bad] = d.hoppers[i]));
+    d.devices?.forEach((v, i) => (this.devices[i] = v));
   }
 }
 

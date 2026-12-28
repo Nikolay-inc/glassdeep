@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAVE, LAB_PLAN, SIZE, build } from '../src/core/mine';
+import { CAVE, LAB_PLAN, SIZE, build, linesOf } from '../src/core/mine';
 import { DIRT, LOOSE, STONE, SandGrid, W } from '../src/core/sand';
 import { PLANS } from '../src/core/sections';
 import { loose, naiveTick, openCave, pocketGrid } from './helpers';
@@ -17,7 +17,7 @@ describe('физика сыпучего', () => {
     const s = new SandGrid(build(plan).g, SIZE);
     const g = s.g.slice();
     const naive = new SandGrid(g, SIZE);
-    for (const line of plan.solution) {
+    for (const line of linesOf(plan.solution)) {
       for (let j = 1; j < line.length; j++) {
         s.carve(...line[j - 1], ...line[j], 1e9);
         naive.carve(...line[j - 1], ...line[j], 1e9);

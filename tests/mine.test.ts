@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { materialOf } from '../src/core/materials';
-import { CAVE, LAB_PLAN, MineSection, ROWS, SIZE, SPARE, build, depositRows } from '../src/core/mine';
+import { CAVE, LAB_PLAN, MineSection, ROWS, SIZE, SPARE, build, depositRows, linesOf } from '../src/core/mine';
 import { EMPTY, SandGrid, W } from '../src/core/sand';
 
 const grains = (g: Uint8Array, m: number): number => g.reduce((n, c) => n + (materialOf(c) === m ? 1 : 0), 0);
@@ -43,7 +43,7 @@ describe('участок шахты', () => {
 
   it('по решению наполняются все бункеры, плавка опустошает их', () => {
     const s = new MineSection(LAB_PLAN);
-    for (const line of LAB_PLAN.solution) for (let j = 1; j < line.length; j++) s.dig(...line[j - 1], ...line[j]);
+    for (const line of linesOf(LAB_PLAN.solution)) for (let j = 1; j < line.length; j++) s.dig(...line[j - 1], ...line[j]);
     let steps = 0;
     while (s.phase === 'play' && steps++ < 240 * 40) s.tick();
     expect(s.phase, JSON.stringify(s.hoppers.map((h) => [h.takes, h.good, h.bad, h.need]))).toBe('melt');

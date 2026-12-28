@@ -24,6 +24,7 @@
 - `npm run art:add -- <файл> <имя>` — принять картинку владельца: вырезать по типу из ART.md, подключить, поставить галочку. Перед этим посмотри на неё глазами.
 - `npm run art` — пересобрать картинки после любых изменений в `art-src/`.
 - `npm test` — тесты Vitest из `tests/`.
+- `npm run gen -- 13 15-18` — собрать участки по рецептам из `scripts/recipes.ts`, без номеров — все. `npm run verify -- 10-18` — четыре бота проверяют участки.
 - `npm run build` — проверка типов и сборка в `dist/`.
 - `npm run preview` — собранная версия, http://localhost:4173/glassdeep/.
 - Деплой: пуш в `main` → GitHub Actions (`.github/workflows/deploy.yml`: тесты, сборка) → https://nikolay-inc.github.io/glassdeep/.
@@ -44,6 +45,7 @@
 - `sections/NN.json` — участки сверху вниз: бункеры, залежи, валуны, прочность кирки, решение. Размеры залежей подгоняются сами под запас 1,5.
 - `src/core/sand.ts` — физика одного участка: шаг, копание, сон блоков.
 - `src/core/mine.ts`, `src/core/materials.ts` — участок 180×272: сборка клеток, бункеры, плавка, обвал.
+- `src/core/devices.ts` — люк, динамит, разделитель. `generate.ts` — генератор участков, `bots.ts` — боты.
 - `src/core/sections.ts` — чтение и проверка файлов участков.
 - `src/core/world.ts` — мир: участки, сон, запись ввода, сохранение, слитки.
 - `src/view/MineScene.ts` — игра и стенд: кадр, камера, события мира. `src/view/camera.ts`, `controls.ts` — движение и касания.

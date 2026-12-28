@@ -13,6 +13,7 @@ export type Op =
   | [step: number, op: 'dig', x0: number, y0: number, x1: number, y1: number]
   | [step: number, op: 'fall']
   | [step: number, op: 'skip']
+  | [step: number, op: 'tap', device: number]
   | [step: number, op: 'awake', from: number, to: number];
 
 export type Stock = Partial<Record<Material, number>>;
@@ -108,6 +109,13 @@ export class World {
     return true;
   }
 
+  /** Тап по устройству текущего участка. */
+  tap(device: number): boolean {
+    if (!this.here.tap(device)) return false;
+    this.record?.push([this.step, 'tap', device]);
+    return true;
+  }
+
   /** Тап во время плавки. */
   skip(): boolean {
     if (!this.here.skip()) return false;
@@ -183,6 +191,7 @@ export function replay(ops: readonly Op[], until: number, world = new World()): 
       if (o[1] === 'dig') world.dig(o[2], o[3], o[4], o[5]);
       else if (o[1] === 'fall') world.collapse();
       else if (o[1] === 'skip') world.skip();
+      else if (o[1] === 'tap') world.tap(o[2]);
       else world.setAwake(o[2], o[3]);
     }
     if (world.step < until) world.tick();

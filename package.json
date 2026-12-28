@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "gen": "vite-node scripts/gen.ts",
+    "verify": "vite-node scripts/verify.ts",
     "art": "node scripts/art.mjs",
     "art:add": "node scripts/art-add.mjs"
   },
