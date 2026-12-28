@@ -28,6 +28,7 @@
 - `npm run sim-economy` — 14 дней трёх игроков: успевают ли постройки и не копятся ли монеты.
 - `npm run finds` — заново спрятать находки в участках. Клетки и решения не меняются.
 - `npm run i18n-check` — переводы: ключи, подстановки, длина, русский текст в коде.
+- `npm run store-check` — тексты магазинов из `docs/store/`. `npm run store-shots [-- en iphone67 3]`, `npm run promo [-- ru melt]`, `npm run store-banner` — скриншоты, ролики и баннер в `artifacts/store/`. Площадка — `scripts/store/stage.ts`.
 - `npm run build` — проверка типов и сборка в `dist/`.
 - `npm run preview` — собранная версия, http://localhost:4173/glassdeep/.
 - `npm run cap:sync` — собрать игру для приложений и положить в `ios/` и `android/`; `npm run cap:ios`, `npm run cap:android` — то же и открыть Xcode или Android Studio.
