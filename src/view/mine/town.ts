@@ -4,6 +4,7 @@ import type { World } from '../../core/world';
 import { ART } from '../art';
 import type { Fx, Weather } from './fx';
 import type { Lamp, Thing } from './renderer';
+import { INGOT } from './smelter';
 
 type Tint = NonNullable<Thing['tint']>;
 
@@ -37,7 +38,7 @@ const SITES: Record<string, Site> = {
   canteen: { x: -31, w: 54, tint: STUB, lamp: [0.4, 0.62, 34], smoke: [[0.77, 0]] },
   workshop: { x: 208, w: 48, tint: STUB, lamp: [0.42, 0.5, 34], smoke: [[0.245, 0]] },
   store: { x: -104, w: 44, far: true, tint: STUB, lamp: [0.5, 0.6, 30] },
-  station: { x: -120, w: 58, tint: STUB, lamp: [0.5, 0.45, 38] },
+  station: { x: -120, w: 58, tint: STUB, lamp: [0.5, 0.2, 30] },
   forge: { x: -63, w: 40, tint: STUB, lamp: [0.4, 0.78, 34], smoke: [[0.78, 0]] },
   watertower: { x: 95, w: 34, far: true, tint: STUB, lamp: [0.5, 0.8, 26] },
   bank: { x: -4, w: 42, far: true, tint: [1.05, 0.98, 1, 1], lamp: [0.5, 0.5, 30] },
@@ -53,6 +54,9 @@ const DAY = 600;
 const FALL = { every: 540, from: 210, last: 80 } as const;
 /** Огни нового копра и электростанции: номера построек. */
 const [POWER, GIANT] = ['power', 'headframe'].map((id) => BUILDINGS.findIndex((b) => b.id === id));
+
+/** Поезд стоит у вокзала носом к выезду. x — левый край. */
+const TRAIN = { x: -117, w: 60, away: 100, leave: 4.2, come: 3.6, pause: 1.6 } as const;
 
 /** Стройка по секундам: леса встали, дом поднялся, леса убрали, окна зажглись. */
 export const RAISE = { frame: 0.5, walls: 3.1, clear: 3.7, end: 5 } as const;
@@ -79,6 +83,8 @@ export class Town {
   knock: () => void = () => undefined;
   /** Что сейчас строится и сколько секунд. */
   private readonly raising = new Map<number, number>();
+  /** Поезд: 0 — у вокзала, 1 — уехал. to — куда он едет, wait — сколько ещё его нет. */
+  private train = { at: 1, to: 1, wait: 0 };
   private smoke = 0;
   /** 0 — закат, 1 — глубокая ночь. */
   private night = 0;
@@ -91,6 +97,11 @@ export class Town {
   /** Началась стройка. */
   raise(i: number): void {
     this.raising.set(i, 0);
+  }
+
+  /** Поезд с заказом ушёл. Если у вокзала остался второй заказ, он вернётся. */
+  depart(): void {
+    this.train = { ...this.train, to: 1, wait: TRAIN.leave + TRAIN.pause };
   }
 
   get busy(): boolean {
@@ -139,6 +150,7 @@ export class Town {
       const k = Math.min(1, (146 - x0) / 120);
       this.things.push({ name: 'rails', x: x0, y: g - 4.6, w: 120 * k, h: 7, part: [0, 0, k, 1], tint: this.dusk(DUSK) });
     }
+    this.engine(g, time, dt, puff, fx);
     this.things.push({ name: 'minecart', x: 88, y: g - 21, w: 16.8, h: 19.2, tint: [0.85, 0.76, 0.76, 1], relief: 0.7, gloss: 0.2 });
     // Бригадир ждёт у копра и дышит.
     const breath = Math.sin(time * 1.7) * 0.12;
@@ -147,6 +159,26 @@ export class Town {
       this.things.push({ name: 'post', x: px, y: g - 27, w: 2, h: 29, part: [0, 0, 1, 0.3], tint: [0.7, 0.66, 0.66, 1] });
       this.lantern(px - 2, g - 33, n, time, 27);
     }
+  }
+
+  /** Поезд у вокзала: приезжает, ждёт заказ и увозит его. */
+  private engine(g: number, time: number, dt: number, puff: number, fx: Fx): void {
+    const t = this.train;
+    const orders = this.world.berths.flatMap((b) => ('order' in b ? [b.order] : []));
+    t.wait = Math.max(0, t.wait - dt);
+    if (!t.wait) t.to = orders.length ? 0 : 1;
+    const going = t.at !== t.to;
+    t.at = t.to ? Math.min(1, t.at + dt / TRAIN.leave) : Math.max(0, t.at - dt / TRAIN.come);
+    if (t.at >= 1 || !this.has('train')) return;
+    const h = TRAIN.w * ratio('train');
+    // Трогается медленно и так же плавно подъезжает.
+    const x = TRAIN.x - TRAIN.away * t.at * t.at;
+    const y = g - h - 2.4 + (going ? Math.sin(time * 26) * 0.12 : 0);
+    // Готовый груз лежит в вагоне горкой.
+    for (const o of orders) if (this.has(`ingot_${INGOT[o.of]}`)) for (let k = 0; k < Math.min(5, o.got); k++) this.things.push({ name: `ingot_${INGOT[o.of]}`, x: x + TRAIN.w * (0.61 + 0.07 * k), y: y + h * 0.24 - (k % 2) * 1.6, w: 6.4, h: 3.7, tint: this.dusk([0.9, 0.86, 0.84, 1]), relief: 0.7, gloss: 0.3 });
+    this.things.push({ name: 'train', x, y, w: TRAIN.w, h, tint: this.dusk([0.72, 0.7, 0.72, 1]), relief: 0.8, gloss: 0.25, glow: 1.5 });
+    this.lamps.push(this.dim(this.lamp(x - 2, y + h * 0.23, 60, 26, time), 0.6));
+    if (puff && (going || Math.random() < 0.3)) fx.smoke(x + TRAIN.w * 0.125, y);
   }
 
   /** Что сейчас с погодой. Возвращает null, когда рисовать нечего. */
@@ -176,7 +208,7 @@ export class Town {
     const base = far ? ground - FAR.up : ground + 1.5;
     const box = { x: site.x + off, w: site.w, h: site.w * ratio(name) };
     const state = this.world.lot(i);
-    this.tags[i] = { x: box.x + box.w / 2, y: state === 'built' ? base - box.h : state === 'closed' ? base + 3 : base - 17 };
+    this.tags[i] = { x: box.x + box.w / 2, y: state === 'built' ? base - box.h : base - 17 };
     if (state === 'closed') return;
     const t = this.raising.get(i) ?? (state === 'built' ? Infinity : -1);
     if (t < 0) {
@@ -197,7 +229,7 @@ export class Town {
     if (site.lamp && lit > 0) {
       const [px, py, radius] = site.lamp;
       const l = this.lamp(at.x + at.w * px, at.y + at.h * py, i + 20, radius, time);
-      this.lamps.push({ ...l, color: [l.color[0] * lit, l.color[1] * lit, l.color[2] * lit] });
+      this.lamps.push(this.dim(l, lit));
     }
     // У каждого дома свой уличный фонарь: город светлеет с каждой стройкой.
     if (lit > 0 && this.has('prop_lamp')) {
@@ -205,7 +237,7 @@ export class Town {
       const post = box.x + box.w + (far ? 2 : 1);
       this.things.push({ name: 'prop_lamp', x: post - h / ratio('prop_lamp') / 2, y: base - h, w: h / ratio('prop_lamp'), h, tint: this.dusk([1.3, 1.2, 1.1, 1]), relief: 0.6, glow: 2.4 * lit });
       const l = this.lamp(post, base - h * 0.84, i + 40, far ? 22 : 27, time);
-      this.lamps.push({ ...l, color: [l.color[0] * 0.8 * lit, l.color[1] * 0.8 * lit, l.color[2] * 0.8 * lit] });
+      this.lamps.push(this.dim(l, 0.8 * lit));
     }
     if (t === Infinity) for (const [px, py] of site.smoke ?? []) if (puff && Math.random() < 0.35) fx.smoke(at.x + at.w * px, at.y + at.h * py);
   }
@@ -238,6 +270,10 @@ export class Town {
     const electric = this.world.built.includes(POWER) && !this.raising.has(POWER);
     const k = electric ? 1.15 : flicker(time, n);
     return { x, y, z: 10, radius: radius * (electric ? 1.15 : 1), face: 0, color: electric ? [LAMP[0] * k, 1.12 * k, 0.58 * k] : [LAMP[0] * k, LAMP[1] * k, LAMP[2] * k] };
+  }
+
+  private dim(l: Lamp, k: number): Lamp {
+    return { ...l, color: [l.color[0] * k, l.color[1] * k, l.color[2] * k] };
   }
 
   private lantern(x: number, y: number, n: number, time: number, radius: number): void {

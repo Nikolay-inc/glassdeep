@@ -150,6 +150,16 @@ export class Panel {
     );
   }
 
+  /** Догрузились картинки: запасы собираем заново, уже со значками. */
+  renew(): void {
+    this.stamp = '';
+  }
+
+  /** В городе есть дело: на кнопке загорается латунный огонёк. */
+  call(on: boolean): void {
+    this.ride.classList.toggle('call', on);
+  }
+
   /** Открыта «Вся шахта»: на панели остаётся только глубина и возврат. */
   mapped(on: boolean): void {
     document.getElementById('mine-hud')!.classList.toggle('mapped', on);

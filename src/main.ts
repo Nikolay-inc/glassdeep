@@ -41,6 +41,8 @@ async function begin(): Promise<void> {
   const at = Number(params.get('at')) || 0;
   const guest = lab || at > 0;
   const saved = guest ? null : loadWorld();
+  // Город работал, пока игра была закрыта.
+  if (saved) saved.world.pass(saved.away);
   const world = saved?.world ?? (lab ? new World((i) => (i ? null : LAB_PLAN)) : World.at(at - 1));
   // ?rec=1 — записывать ввод. Запись повторяется только с начала, поэтому на новом мире.
   if (params.has('rec') && !saved) world.record = [];

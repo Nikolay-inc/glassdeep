@@ -1,10 +1,11 @@
 /** Непрерывный мир: участки один под другим, сон, запись ввода, сохранение. Длина не ограничена. */
 
+import { SETS } from './finds';
 import type { Material } from './materials';
-import { MineSection, ROWS, type MineEvent, type Plan, type SavedSection } from './mine';
-import { BRUSH } from './sand';
+import { MineSection, ROWS, promise, type MineEvent, type Plan, type SavedSection } from './mine';
+import { BRUSH, STEPS_PER_SECOND } from './sand';
 import { planAt } from './sections';
-import { BUILDINGS, FORGE, affords, type Lot } from './town';
+import { BERTHS, BUILDINGS, FORGE, INCOME, MUSEUM, NEXT_TRAIN, SET_PRIZE, affords, keeps, orderFor, type Berth, type Lot } from './town';
 
 /** Участок — это 25 метров на счётчике. */
 export const METRES = 25;
@@ -16,6 +17,10 @@ export type Op =
   | [step: number, op: 'skip']
   | [step: number, op: 'tap', device: number]
   | [step: number, op: 'build', building: number]
+  | [step: number, op: 'pass', seconds: number]
+  | [step: number, op: 'collect', building: number]
+  | [step: number, op: 'ship', berth: number]
+  | [step: number, op: 'claim', set: number]
   | [step: number, op: 'awake', from: number, to: number];
 
 export type Stock = Partial<Record<Material, number>>;
@@ -28,6 +33,12 @@ export interface SavedWorld {
   stock: Stock;
   finds?: string[];
   built?: number[];
+  coins?: number;
+  away?: number;
+  since?: Record<number, number>;
+  berths?: Berth[];
+  sent?: number;
+  claimed?: number[];
   /** Только открытые участки: остальные такие же, как в файлах. */
   sections: SavedSection[];
 }
@@ -44,6 +55,17 @@ export class World {
   finds: string[] = [];
   /** Построенное в городе: номера из BUILDINGS в порядке стройки. */
   built: number[] = [];
+  coins = 0;
+  /** Сколько секунд прошло, пока игра была закрыта. */
+  away = 0;
+  /** Когда у каждого дома в последний раз забрали монеты. */
+  since: Record<number, number> = {};
+  /** Заказы у вокзала. */
+  berths: Berth[] = [];
+  /** Сколько поездов уже ушло. */
+  sent = 0;
+  /** За какие наборы находок награда уже получена. */
+  claimed: number[] = [];
   events: MineEvent[] = [];
   /** Если задан, сюда пишется весь ввод. */
   record: Op[] | null = null;
@@ -97,6 +119,7 @@ export class World {
   tick(): void {
     this.step++;
     for (const s of this.live) s.tick();
+    if (this.berths.length && this.step % STEPS_PER_SECOND === 0) this.trains();
   }
 
   setAwake(from: number, to: number): void {
@@ -151,7 +174,86 @@ export class World {
     for (const [of, n] of Object.entries(BUILDINGS[i].price) as [Material, number][]) this.stock[of] = this.stock[of]! - n;
     this.built.push(i);
     for (const s of this.made) if (s) s.boost = this.boost;
+    if (INCOME[i]) this.since[i] = this.clock;
+    this.trains();
     return true;
+  }
+
+  /** Часы мира в секундах: время игры и время без неё. */
+  get clock(): number {
+    return Math.floor(this.step / STEPS_PER_SECOND) + this.away;
+  }
+
+  /** Игра была закрыта столько секунд. Само ядро времени не знает, его сообщают снаружи. */
+  pass(seconds: number): void {
+    const s = Math.floor(seconds);
+    if (!(s > 0)) return;
+    this.record?.push([this.step, 'pass', s]);
+    this.away += s;
+    this.trains();
+  }
+
+  /** Сколько монет накопил дом и какая доля кассы полна. */
+  till(i: number): { coins: number; full: number } {
+    const rate = this.built.includes(i) ? (INCOME[i] ?? 0) : 0;
+    const max = keeps(this.built);
+    const t = Math.min(max, this.clock - (this.since[i] ?? 0));
+    return { coins: Math.floor((t * rate) / 3600), full: rate ? t / max : 0 };
+  }
+
+  /** Забрать монеты у дома. Возвращает, сколько забрали. */
+  collect(i: number): number {
+    const { coins, full } = this.till(i);
+    if (!coins) return 0;
+    this.record?.push([this.step, 'collect', i]);
+    this.coins += coins;
+    // Недокопленная монета остаётся в кассе.
+    this.since[i] = full >= 1 ? this.clock : this.since[i] + Math.ceil((coins * 3600) / INCOME[i]);
+    return coins;
+  }
+
+  /** Отправить поезд с готовым заказом. Возвращает плату. */
+  ship(berth: number): number {
+    const b = this.berths[berth];
+    if (!b || !('order' in b) || b.order.got < b.order.need) return 0;
+    this.record?.push([this.step, 'ship', berth]);
+    this.coins += b.order.pay;
+    this.sent++;
+    this.berths[berth] = { until: this.clock + NEXT_TRAIN };
+    return b.order.pay;
+  }
+
+  /** Набор собран, музей стоит, а награду ещё не забрали. */
+  prize(set: number): boolean {
+    const { id, items } = SETS[set];
+    return this.built.includes(MUSEUM) && !this.claimed.includes(set) && items.every((_, i) => this.finds.includes(`${id}_${i + 1}`));
+  }
+
+  /** Награда за полный набор. Возвращает монеты. */
+  claim(set: number): number {
+    if (!this.prize(set)) return 0;
+    this.record?.push([this.step, 'claim', set]);
+    this.claimed.push(set);
+    this.coins += SET_PRIZE;
+    return SET_PRIZE;
+  }
+
+  /** Поезда приходят по часам, но только если шахте ещё есть что выдать. */
+  private trains(): void {
+    BERTHS.forEach((of, i) => {
+      if (!this.built.includes(of)) return;
+      const b = (this.berths[i] ??= { until: 0 });
+      if ('order' in b || b.until > this.clock) return;
+      const other = this.berths[1 - i];
+      const order = orderFor(i, this.ahead(), this.sent + i, other && 'order' in other ? other.order.of : undefined);
+      if (order) this.berths[i] = { order };
+    });
+  }
+
+  /** Слитки, которые дадут ближайшие четыре участка, если плавить чисто. */
+  private ahead(): ReturnType<MineSection['gains']>[] {
+    const from = this.current + +this.here.won;
+    return [0, 1, 2, 3].map((k) => this.plans(from + k)).flatMap((p) => (p ? [promise(p)] : []));
   }
 
   /** Тап во время плавки. */
@@ -171,7 +273,17 @@ export class World {
     this.events.push(e);
     if (e.type === 'find' && !this.finds.includes(e.of)) this.finds.push(e.of);
     if (e.type !== 'done' || !e.first) return;
-    for (const { of, n } of this.made[e.section].gains()) this.stock[of] = (this.stock[of] ?? 0) + n;
+    for (const { of, n } of this.made[e.section].gains()) {
+      this.stock[of] = (this.stock[of] ?? 0) + n;
+      // Слиток идёт в счёт первого заказа, которому он нужен. Город при этом ничего не теряет.
+      let left = n;
+      for (const b of this.berths) {
+        if (!('order' in b) || b.order.of !== of) continue;
+        const take = Math.min(left, b.order.need - b.order.got);
+        b.order.got += take;
+        left -= take;
+      }
+    }
     this.deep = Math.max(this.deep, (e.section + 1) * ROWS);
     if (this.plans(e.section + 1)) this.current++;
   }
@@ -191,6 +303,7 @@ export class World {
     for (const v of [this.step, this.deep, this.current, ...this.awake, ...Object.entries(this.stock).sort().map(([, n]) => n)]) mix(v);
     for (const c of this.finds.join()) mix(c.charCodeAt(0));
     for (const b of this.built) mix(b + 1);
+    if (this.coins || this.away || this.berths.length) for (const c of JSON.stringify([this.coins, this.away, this.since, this.berths, this.sent, this.claimed])) mix(c.charCodeAt(0));
     return (h >>> 0).toString(16).padStart(8, '0');
   }
 
@@ -203,6 +316,12 @@ export class World {
       stock: { ...this.stock },
       finds: [...this.finds],
       built: [...this.built],
+      coins: this.coins,
+      away: this.away,
+      since: { ...this.since },
+      berths: structuredClone(this.berths),
+      sent: this.sent,
+      claimed: [...this.claimed],
       sections: Array.from({ length: this.current + 1 }, (_, i) => this.kept[i] ?? this.section(i)!.save()),
     };
   }
@@ -229,6 +348,12 @@ export class World {
     w.stock = { ...d.stock };
     w.finds = [...(d.finds ?? [])];
     w.built = [...(d.built ?? [])];
+    w.coins = d.coins ?? 0;
+    w.away = d.away ?? 0;
+    w.since = { ...d.since };
+    w.berths = structuredClone(d.berths ?? []);
+    w.sent = d.sent ?? 0;
+    w.claimed = [...(d.claimed ?? [])];
     w.made.length = 0;
     w.kept.splice(0, w.kept.length, ...d.sections);
     w.current = d.sections.length - 1;
@@ -251,6 +376,10 @@ export function replay(ops: readonly Op[], until: number, world = new World()): 
       else if (o[1] === 'skip') world.skip();
       else if (o[1] === 'tap') world.tap(o[2]);
       else if (o[1] === 'build') world.build(o[2]);
+      else if (o[1] === 'pass') world.pass(o[2]);
+      else if (o[1] === 'collect') world.collect(o[2]);
+      else if (o[1] === 'ship') world.ship(o[2]);
+      else if (o[1] === 'claim') world.claim(o[2]);
       else world.setAwake(o[2], o[3]);
     }
     if (world.step < until) world.tick();

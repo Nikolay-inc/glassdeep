@@ -28,7 +28,7 @@ const LATER: readonly (readonly [number, RegExp])[] = [
   // Находки игру не держат: без картинки вместо вещи просто блестит порода.
   [Infinity, /^(thing|relic|fossil|gem)_/],
   // Город тоже достраивается на глазах: дома встают, как только загрузятся.
-  [Infinity, /^(b_|prop_)/],
+  [Infinity, /^(b_|prop_|train|ic_coin)/],
 ];
 /** Картинки, без которых участок section не показать. */
 export const startNames = (section = 0): string[] =>

@@ -298,12 +298,33 @@ vec2 town(vec3 p,int k){vec2 h=vec2(9.,0.);
   return h;}
 // Мелочи города: фонарь, бочки, брёвна, забор, акация, тополь.
 #define LEAF 58
+// Паровозик с открытым вагоном, едет влево.
+vec2 wheel(vec3 c,float R0,vec2 h){float r=length(c.xy);ADD(max(abs(r-R0+.035)-.035,abs(c.z)-.05),IRON);ADD(max(r-R0-.03,abs(c.z+.06)-.015),IRON);ADD(cylz(c,.055,.07)-.01,BRASS);
+  float a=rep(atan(c.y,c.x),PI/4.);ADD(max(abs(r*sin(a))-.016,max(r-R0+.02,abs(c.z)-.02)),RUST);return h;}
+vec2 train(vec3 p){vec2 h=vec2(9.,0.);
+  ADD(cyl((p-vec3(-1.25,.05,0)).yxz,.36,.80)-.02,IRON);ADD(cyl((p-vec3(-2.08,.05,0)).yxz,.30,.03)-.015,RUST);
+  for(float i=0.;i<4.;i++)ADD(cyl((p-vec3(-1.92+.42*i,.05,0)).yxz,.388,.012)-.008,BRASS);
+  ADD((cyl(p-vec3(-1.80,.58,0),.09+.07*smoothstep(.55,.86,p.y),.27))*.8,IRON);ADD(cyl(p-vec3(-1.80,.84,0),.165,.02)-.01,BRASS);
+  ADD(length(p-vec3(-1.28,.40,0))-.18,BRASS);ADD(cyl(p-vec3(-.82,.48,0),.05,.12)-.01,BRASS);
+  ADD(box(p-vec3(-2.10,.46,.0),vec3(.07,.09,.09),.015),IRON);ADD(length(p-vec3(-2.17,.46,.03))-.065,FLAME);
+  float o=box(p-vec3(-.12,.18,0),vec3(.36,.56,.46),.02);ADD(max(o,-box(p-vec3(-.12,.40,.45),vec3(.20,.19,.25),.03)),RUST);ADD(box(p-vec3(-.12,.40,.24),vec3(.22,.21,.01),0.),FLAME);
+  ADD(box(p-vec3(-.12,.40,.44),vec3(.012,.19,.012),0.),IRON);ADD(box(p-vec3(-.10,.79,0),vec3(.47,.035,.55),.02),IRON);
+  ADD(box(p-vec3(-1.02,-.42,0),vec3(1.16,.07,.34),.02),IRON);ADD(box(p-vec3(-1.02,-.33,.36),vec3(1.10,.015,.12),.005),BRASS);
+  vec3 q=p-vec3(-2.22,-.66,0);q.xy=rot(-.5)*q.xy;ADD(box(q,vec3(.05,.20,.34),.02),RUST);
+  h=wheel(p-vec3(-1.18,-.66,.42),.27,h);h=wheel(p-vec3(-.56,-.66,.42),.27,h);h=wheel(p-vec3(.04,-.66,.42),.27,h);h=wheel(p-vec3(-1.78,-.76,.40),.17,h);
+  ADD(box(p-vec3(-.56,-.74,.51),vec3(.66,.025,.02),.008),BRASS);ADD(cyl((p-vec3(-1.72,-.48,.44)).yxz,.11,.17)-.02,IRON);
+  ADD(box(p-vec3(.36,-.46,0),vec3(.16,.035,.08),.01),IRON);
+  vec3 w=p-vec3(1.34,-.10,0);ADD(max(box(w,vec3(.92,.32,.46),.02),-box(w-vec3(0,.12,0),vec3(.86,.34,.40),.01)),PLANK);
+  for(float i=-1.;i<2.;i++)ADD(box(w-vec3(i*.80,0,.47),vec3(.035,.33,.02),.006),IRON);ADD(box(w-vec3(0,.31,.46),vec3(.94,.03,.03),.01),IRON);
+  ADD(box(p-vec3(1.34,-.48,0),vec3(.98,.06,.32),.02),IRON);h=wheel(p-vec3(.78,-.74,.42),.19,h);h=wheel(p-vec3(1.90,-.74,.42),.19,h);
+  return h;}
 vec2 prop(vec3 p,int k){vec2 h=vec2(9.,0.);
   if(k==0){ADD(cyl(p-vec3(0,-.20,0),.030,.74),IRON);ADD(cyl(p-vec3(0,-.90,0),.09,.05)-.02,IRON);ADD(cyl(p-vec3(0,.56,0),.05,.025)-.01,IRON);ADD(cyl(p-vec3(0,.72,0),mix(.08,.13,clamp((p.y-.60)/.24,0.,1.)),.12),FLAME);ADD(max(length(p.xz)-.19*clamp((1.02-p.y)/.16,0.,1.),abs(p.y-.93)-.08)*.6,IRON);ADD(box(vec3(abs(p.x)-.11,p.y-.72,p.z-.06),vec3(.010,.13,.010),0.),IRON);return h;}
   if(k==1){for(float i=0.;i<2.;i++){vec3 c=p-vec3(-.52+.50*i,-.50,.10-.2*i);float r=.24-.10*c.y*c.y;ADD((length(c.xz)-r)*.8+max(0.,abs(c.y)-.32),WOOD);ADD(cyl(c-vec3(0,.18,0),.243,.018),IRON);ADD(cyl(c+vec3(0,.18,0),.243,.018),IRON);}ADD(box(p-vec3(.52,-.58,.05),vec3(.27,.25,.25),.015),PLANK);ADD(box(p-vec3(.46,-.12,.0),vec3(.20,.18,.18),.015),PLANK);return h;}
   if(k==2){for(float r=0.;r<3.;r++)for(float i=0.;i<4.-r;i++){vec3 c=p-vec3((i-(3.-r)*.5)*.40,-.62+.34*r,0);ADD(cylz(c,.19,.42)-.008,WOOD);ADD(cylz(c-vec3(0,0,.42),.165,.012),PLANK);}return h;}
   if(k==3){for(float i=-3.;i<4.;i++)ADD(box(p-vec3(i*.30,-.10+.03*sin(i*4.),0),vec3(.10,.44,.022),.01),PLANK);ADD(box(p-vec3(0,.10,-.05),vec3(1.05,.045,.022),.005),WOOD);ADD(box(p-vec3(0,-.30,-.05),vec3(1.05,.045,.022),.005),WOOD);return h;}
   if(k==4){ADD(cyl(p-vec3(0,-.70,0),.06,.26),WOOD);float d=9.;for(float i=0.;i<9.;i++){float a=i*2.4;d=min(d,length(p-vec3(cos(a)*.38,.06+.24*sin(i*1.7),sin(a)*.25))-.34);}ADD((d+.16*(f3(p*6.,4)-.5)+.05*(f3(p*22.,2)-.5))*.6,LEAF);return h;}
+  if(k==6)return train(p);
   ADD(cyl(p-vec3(0,-.90,0),.030,.10),WOOD);float w=.19*sqrt(max(0.,1.-pow(abs(p.y+.05)/1.0,2.4)))+.005;ADD((length(p.xz)-w+.10*(f3(p*vec3(9.,4.,9.),4)-.5)+.05*(f3(p*26.,2)-.5))*.55+max(0.,abs(p.y+.05)-.97),LEAF);return h;}
 // Находки: вещи шахтёров, древности, окаменелости, самоцветы — по шесть.
 #define BONE 51

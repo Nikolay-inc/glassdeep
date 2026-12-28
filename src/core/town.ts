@@ -37,3 +37,52 @@ export const FORGE = place('forge');
 export type Lot = 'built' | 'closed' | 'poor' | 'ready';
 
 export const affords = (stock: Price, price: Price): boolean => Object.entries(price).every(([of, n]) => (stock[of as Material] ?? 0) >= n);
+
+/** Монеты в час у домов, которые их приносят. */
+export const INCOME: Readonly<Record<number, number>> = { [place('house')]: 6, [place('canteen')]: 10, [place('store')]: 16 };
+/** Сколько часов дом копит монеты, пока их не забрали. С банком дольше. */
+const KEEP = 4;
+const KEEP_BANK = 12;
+const BANK = place('bank');
+
+/** Сколько секунд идут в дело: дальше касса дома полна. */
+export const keeps = (built: readonly number[]): number => (built.includes(BANK) ? KEEP_BANK : KEEP) * 3600;
+
+/** Заказ поезда: сколько слитков шахта должна выдать, сколько уже выдала и сколько монет за это заплатят. */
+export interface Order {
+  of: Material;
+  need: number;
+  got: number;
+  pay: number;
+}
+
+/** Место под заказ: сам заказ или время, когда придёт следующий поезд. */
+export type Berth = { order: Order } | { until: number };
+
+/** Второй заказ даёт водонапорная башня: паровозу нужна вода. */
+export const BERTHS = [place('station'), place('watertower')] as const;
+/** Через сколько секунд после отправки приходит следующий поезд. */
+export const NEXT_TRAIN = 1200;
+/** На сколько участков вперёд смотрит заказ на каждом месте. */
+const AHEAD = [2, 4] as const;
+/** Монет за слиток. */
+const PAY: Price = { quartz: 5, iron: 7, copper: 10, gold: 15 };
+
+/**
+ * Заказ составлен из того, что даст шахта на ближайших участках, поэтому выполнить его можно всегда,
+ * даже если плавки вышли грязными. gains — слитки участков впереди, n — какой это заказ по счёту.
+ */
+export function orderFor(berth: number, gains: readonly { of: Material; n: number }[][], n: number, taken?: Material): Order | null {
+  const near = new Map<Material, number>();
+  for (const g of gains.slice(0, AHEAD[berth])) for (const { of, n: k } of g) near.set(of, (near.get(of) ?? 0) + k);
+  const free = [...near].filter(([of]) => of !== taken);
+  const list = free.length ? free : [...near];
+  if (!list.length) return null;
+  const [of, sum] = list[n % list.length];
+  const need = Math.max(2, Math.floor((sum * 3) / 4));
+  return { of, need, got: 0, pay: need * (PAY[of] ?? 5) };
+}
+
+export const MUSEUM = place('museum');
+/** Монеты за полный набор находок. */
+export const SET_PRIZE = 150;

@@ -254,6 +254,10 @@ export const CLEAN = 0.05;
 export const SPOILED = 0.15;
 /** Сколько слитков даёт бункер при чистой плавке и при грязной. */
 export const GAIN = { clean: 4, dirty: 3 } as const;
+/** Сталь идёт в запас железа. */
+const metalOf = (takes: Plan['hoppers'][number]['takes']): Material => (takes === 'steel' ? 'iron' : takes);
+/** Что участок даст при чистой плавке. */
+export const promise = (p: Plan): { of: Material; n: number }[] => p.hoppers.filter((h) => h.takes !== 'coal').map((h) => ({ of: metalOf(h.takes), n: GAIN.clean }));
 /** Столько шагов ничего не движется — значит, всё улеглось. */
 const SETTLED = 70;
 /** С устройствами игра ждёт дольше: вдруг игрок ещё думает, что взорвать. */
@@ -468,7 +472,7 @@ export class MineSection {
 
   /** Сколько слитков дал участок: по одному числу на бункер, топка не считается. Сталь идёт в запас железа. */
   gains(): { of: Material; n: number }[] {
-    return this.hoppers.filter((h) => h.takes !== 'coal').map((h) => ({ of: h.takes === 'steel' ? 'iron' : (h.takes as Material), n: h.bad <= h.need * CLEAN ? GAIN.clean : GAIN.dirty }));
+    return this.hoppers.filter((h) => h.takes !== 'coal').map((h) => ({ of: metalOf(h.takes), n: h.bad <= h.need * CLEAN ? GAIN.clean : GAIN.dirty }));
   }
 
   /** Досыпать бункеры до риски и начать плавку. Кнопка стенда. */

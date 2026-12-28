@@ -4,12 +4,14 @@ import { BLAST } from '../core/devices';
 import { FINDS } from '../core/finds';
 import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sand';
 import type { World } from '../core/world';
+import { since } from '../storage';
 import type { Art, Pictures } from './art';
 import { CELL, Camera, GROUND } from './camera';
 import { Controls } from './controls';
 import { Fx } from './mine/fx';
 import { CABIN, Lift } from './mine/lift';
 import { MineMap } from './mine/map';
+import { Museum } from './mine/museum';
 import { Panel } from './mine/panel';
 import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
 import { MineRenderer, type Frame, type Lamp, type Thing } from './mine/renderer';
@@ -18,7 +20,7 @@ import { INGOT, LOADED, Smelter, drawn, haul } from './mine/smelter';
 import { Sound } from './mine/sound';
 import { strataNear } from './mine/strata';
 import { Switches } from './mine/switches';
-import { Tags } from './mine/tags';
+import { Tags, calls } from './mine/tags';
 import { RAISE, Town } from './mine/town';
 import { FLIGHT, flying, hidden, type Flying } from './mine/treasure';
 
@@ -51,6 +53,7 @@ export class MineScene extends Phaser.Scene {
   readonly fx = new Fx();
   town!: Town;
   private tags!: Tags;
+  private museum!: Museum;
   readonly lift = new Lift(GROUND);
   private readonly audio = new Sound();
   /** Время кадра и доля подготовки картинки, мс. */
@@ -121,12 +124,25 @@ export class MineScene extends Phaser.Scene {
       device: (x, y) => (world.here.phase === 'play' ? world.here.deviceAt(x, y - world.current * ROWS) : -1),
       tap: (i) => void world.tap(i),
     });
-    this.hud = new Panel(art, () => this.collapse(), () => this.map.toggle());
-    this.tags = new Tags(world, art, (i) => this.build(i));
-    this.map = new MineMap(this.mapHost(), (on) => {
+    this.hud = new Panel(art, () => this.collapse(), () => (this.museum.shown ? this.museum.close() : this.map.toggle()));
+    this.tags = new Tags(world, art, {
+      build: (i) => this.build(i),
+      collect: (i, x, y) => this.earn(world.collect(i), x, y),
+      ship: (k, x, y) => {
+        const pay = world.ship(k);
+        if (!pay) return;
+        this.audio.train();
+        this.town.depart();
+        this.earn(pay, x, y);
+      },
+      museum: () => this.museum.show(),
+    });
+    const covered = (on: boolean): void => {
       this.controls.cancel();
       this.hud.mapped(on);
-    });
+    };
+    this.museum = new Museum(world, art, (set, y) => this.earn(world.claim(set), 0.5, y), covered);
+    this.map = new MineMap(this.mapHost(), covered);
     if (this.start.lab) new Switches(this);
     this.resetLamp();
     this.lift.y = this.lift.dock(world.current);
@@ -137,7 +153,17 @@ export class MineScene extends Phaser.Scene {
     });
     const save = (): void => this.save(true);
     window.addEventListener('pagehide', save);
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
+    // Пока вкладка скрыта, шаги не идут, а город работает дальше.
+    let hidden = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        hidden = Date.now();
+        save();
+      } else {
+        world.pass(since(hidden));
+        hidden = 0;
+      }
+    });
     this.last = performance.now();
   }
 
@@ -220,6 +246,14 @@ export class MineScene extends Phaser.Scene {
       this.fx.strike(x1 - (dx / d) * 2, y1 - (dy / d) * 2);
       this.audio.stone();
     }
+  }
+
+  /** Монеты в кошелёк: x и y — откуда взлетает прибавка, в долях ширины экрана. */
+  private earn(n: number, x: number, y: number): void {
+    if (!n) return;
+    this.audio.coins();
+    this.hud.gain([{ icon: 'ic_coin', n }], x, y);
+    this.save(true);
   }
 
   /** Построить: слитки ушли, дом растёт на глазах. */
@@ -328,9 +362,11 @@ export class MineScene extends Phaser.Scene {
     fx.step(dt, now / 1000);
     fx.weather = view.top < GROUND ? this.town.sky(view.left, view.top, GROUND, now / 1000) : null;
     this.hud.update(world.metres, world.here.pickLeft);
-    const inTown = view.inTown && !this.map.shown;
-    this.hud.town(inTown, METALS.filter((m) => m in world.stock).map((m) => ({ icon: `ingot_${INGOT[m]}`, n: world.stock[m]! })));
-    this.tags.update(this.town.tags.map(({ x, y }) => ({ x: (x - view.left) / W, y: (y - view.top) / W })), inTown);
+    const inTown = view.inTown && !this.map.shown && !this.museum.shown;
+    const coins = world.coins || world.built.length ? [{ icon: 'ic_coin', n: world.coins }] : [];
+    this.hud.town(inTown, [...coins, ...METALS.filter((m) => m in world.stock).map((m) => ({ icon: `ingot_${INGOT[m]}`, n: world.stock[m]! }))]);
+    this.hud.call(!view.inTown && calls(world));
+    this.tags.update(this.town.tags.map(({ x, y }) => ({ x: (x - view.left) / W, y: (y - view.top) / W })), (GROUND + 21 - view.top) / W, inTown);
     this.measure(now);
     if (now - this.savedAt > SAVE_EVERY * 1000) this.save(false);
   }
@@ -499,6 +535,8 @@ export class MineScene extends Phaser.Scene {
     if (this.late) {
       this.mine.assets.adopt(this.late);
       this.start.art.add(this.late);
+      this.tags.renew();
+      this.hud.renew();
     }
     this.late = null;
     const shown = [...smelters.values()];
@@ -572,7 +610,7 @@ export class MineScene extends Phaser.Scene {
   private save(force: boolean): void {
     this.savedAt = performance.now();
     const w = this.world;
-    const stamp = [w.current, w.here.grid.changes, w.here.phase, Math.round(this.view.cy)].join();
+    const stamp = [w.current, w.coins, w.built.length, w.here.grid.changes, w.here.phase, Math.round(this.view.cy)].join();
     if (!force && stamp === this.savedStamp) return;
     this.savedStamp = stamp;
     this.start.save(this.view.cy);

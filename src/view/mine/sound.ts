@@ -117,17 +117,37 @@ export class Sound {
     if (coal) this.knock(360, 0.7, 0.55, 0.05, 0.6, 'lowpass');
   }
 
-  /** Слиток готов: звон и стук о вагонетку. */
+  /** Монеты в кошелёк. */
+  coins(): void {
+    if (!this.ready) return;
+    [1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.22, 0.05, i * 0.055));
+    this.knock(5200, 0.05, 0.12, 0.02, 5);
+  }
+
+  /** Паровоз трогается: гудок и всё более частое пыхтение. */
+  train(): void {
+    if (!this.ready) return;
+    for (const f of [440, 554, 659]) this.tone(f, 0.9, 0.05, 0, 'triangle', f * 0.97);
+    let t = 0.7;
+    for (let i = 0; i < 13; i++) {
+      this.knock(700, 0.16, 0.5 - i * 0.03, t, 0.8);
+      t += 0.42 - i * 0.022;
+    }
+  }
+
   /** Молоток на стройке. */
   hammer(): void {
     if (!this.ready) return;
     this.knock(1300 + Math.random() * 500, 0.05, 0.16, 0, 2);
   }
+
   /** Находка: звон стекла вверх по нотам. */
   find(): void {
     if (!this.ready) return;
     [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.9, 0.045, i * 0.11));
   }
+
+  /** Слиток готов: звон и стук о вагонетку. */
   ingot(): void {
     if (!this.ready) return;
     this.knock(900, 0.09, 0.4, 0, 1.5);

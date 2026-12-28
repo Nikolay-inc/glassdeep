@@ -40,6 +40,7 @@ const JOBS = {
   b_headframe: [80, 900, 1600, 1.85],
   'b_headframe.win': [80, 900, 1600, 1.85, 1],
   ...Object.fromEntries(['lamp', 'barrels', 'logs', 'fence', 'bush', 'poplar'].map((k, i) => [`prop_${k}`, [90 + i, k === 'poplar' ? 400 : 640, 640, 1.1]])),
+  train: [96, 1240, 520, 1.02],
   foreman: [12, 640, 960, 1.52],
   hatch: [13, 480, 480, 1.05],
   gate_closed: [14, 640, 480, 0.8],

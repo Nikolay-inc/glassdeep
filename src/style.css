@@ -366,7 +366,7 @@ body {
   justify-content: space-evenly;
   height: 15cqw;
   min-width: 0;
-  font-size: 4.6cqw;
+  font-size: 4.3cqw;
   font-variant-numeric: tabular-nums;
 }
 
@@ -377,11 +377,13 @@ body {
 #stock span {
   display: flex;
   align-items: center;
-  gap: 1cqw;
+  gap: 0.6cqw;
 }
 
 #stock .icon {
-  height: 4.6cqw;
+  max-width: 6.4cqw;
+  height: 4.4cqw;
+  object-fit: contain;
 }
 
 #mine-hud.town #stock:not(:empty) {
@@ -467,6 +469,130 @@ body {
 
 @keyframes ready {
   50% { box-shadow: 0 0 4cqw 0.6cqw #ffb84499; }
+}
+
+/* Касса дома: монета с числом. */
+.tag.till {
+  border-radius: 6cqw;
+  padding: 0.7cqw 2.4cqw 0.7cqw 1cqw;
+}
+
+.tag.till .icon {
+  height: 6.4cqw;
+}
+
+/* В городе есть дело: огонёк на углу кнопки. */
+#ride {
+  position: relative;
+}
+
+#mine-hud:not(.mapped) #ride.call::after {
+  content: '';
+  position: absolute;
+  top: -1cqw;
+  right: -0.6cqw;
+  width: 4.4cqw;
+  height: 4.4cqw;
+  border: 0.6cqw solid #5b3710;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff1b8, #ffb52e 55%, #c96a10);
+  box-shadow: 0 0 3cqw 0.6cqw #ffb444aa;
+  animation: ready 1.6s ease-in-out infinite;
+}
+
+/* Музей: дощатая стена, на ней четыре витрины с лампой сверху. */
+#museum {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3cqw;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: calc(18cqw + env(safe-area-inset-top)) 3cqw calc(24cqw + env(safe-area-inset-bottom));
+  background:
+    linear-gradient(#0d080599, #0d0805dd),
+    repeating-linear-gradient(90deg, #3a2618 0 13.6cqw, #1c110a 13.6cqw 14cqw, #342215 14cqw 27.6cqw, #1c110a 27.6cqw 28cqw);
+}
+
+#museum[hidden] {
+  display: none;
+}
+
+.case {
+  padding: 2cqw 2.4cqw 1.6cqw;
+  border: 0.7cqw solid #8f6a35;
+  border-radius: 1.6cqw;
+  background: radial-gradient(ellipse 60% 70% at 50% 0, #6b4722, #2a1a10 70%, #1b110a);
+  box-shadow: 0 1.2cqw 2.4cqw #000a, inset 0 0 4cqw #0009;
+  text-shadow: 0 0.4cqw 0.3cqw #000c;
+}
+
+.case.full {
+  border-color: #ffc864;
+}
+
+.case header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 4.4cqw;
+  font-weight: 900;
+}
+
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 1cqw;
+  margin-top: 1.4cqw;
+  border-bottom: 1.1cqw solid #7a5430;
+  border-radius: 0 0 0.6cqw 0.6cqw;
+  box-shadow: 0 0.9cqw 0.8cqw -0.3cqw #000c;
+}
+
+.item {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  aspect-ratio: 1 / 1.08;
+  padding: 0.6cqw 0.6cqw 0;
+  border: 0;
+  border-radius: 1.2cqw 1.2cqw 0 0;
+  background: none;
+  cursor: pointer;
+}
+
+.item.picked {
+  background: radial-gradient(ellipse at 50% 100%, #ffcf7a66, transparent 72%);
+}
+
+.item img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0.5cqw 0.5cqw #000c) brightness(1.15);
+}
+
+.item.empty img {
+  opacity: 0.55;
+  filter: brightness(0) invert(0.3) sepia(0.6);
+}
+
+.case p {
+  margin: 1.5cqw 0 0;
+  font-size: 3.8cqw;
+  text-align: center;
+}
+
+.case .dim {
+  opacity: 0.6;
+}
+
+.tag.prize {
+  position: static;
+  flex-direction: row;
+  margin: 1.6cqw auto 0;
+  font-size: 4.2cqw;
 }
 
 /* Табличка с находкой под глубиной. */
