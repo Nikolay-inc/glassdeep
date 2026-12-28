@@ -317,7 +317,30 @@ export function drawn(beam: Picture, stone: Picture): { name: string; image: HTM
       c.stroke();
     }
   });
-  const out = [{ name: 'dot', image: dot }, { name: 'chalk', image: chalk }, { name: 'mark', image: mark }, { name: 'badge', image: badge }, { name: 'dark', image: dark }, { name: 'shadow', image: shadow }];
+  // Склон за городом: тёмная трава, по верхней кромке — кочки и последний свет.
+  const slope = make(1024, 96, (c) => {
+    const top = (x: number): number => 13 + 5 * Math.sin(x * 0.0123) + 3 * Math.sin(x * 0.031 + 2) + 1.6 * Math.sin(x * 0.17) * Math.sin(x * 0.053);
+    const g = c.createLinearGradient(0, 8, 0, 96);
+    g.addColorStop(0, '#4a4132');
+    g.addColorStop(0.16, '#2c2a22');
+    g.addColorStop(1, '#16150f');
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(0, 96);
+    for (let x = 0; x <= 1024; x += 2) c.lineTo(x, top(x) + ((x * 7919) % 13) * 0.18);
+    c.lineTo(1024, 96);
+    c.fill();
+    for (let i = 0; i < 2600; i++) {
+      const x = (i * 397) % 1024;
+      const y = top(x) + (((i * 7207) % 1000) / 1000) ** 1.6 * 80;
+      c.strokeStyle = i % 3 ? 'rgba(96,86,58,.20)' : 'rgba(8,8,6,.32)';
+      c.beginPath();
+      c.moveTo(x, y + 2);
+      c.lineTo(x + ((i * 31) % 5) - 2, y - 2 - ((i * 17) % 4));
+      c.stroke();
+    }
+  });
+  const out = [{ name: 'dot', image: dot }, { name: 'slope', image: slope }, { name: 'chalk', image: chalk }, { name: 'mark', image: mark }, { name: 'badge', image: badge }, { name: 'dark', image: dark }, { name: 'shadow', image: shadow }];
   if (stone) {
     // Не в фокусе: сжимаем в крошку и растягиваем обратно.
     const tiny = make(30, 24, (c) => {

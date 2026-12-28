@@ -118,6 +118,11 @@ export class Sound {
   }
 
   /** Слиток готов: звон и стук о вагонетку. */
+  /** Молоток на стройке. */
+  hammer(): void {
+    if (!this.ready) return;
+    this.knock(1300 + Math.random() * 500, 0.05, 0.16, 0, 2);
+  }
   /** Находка: звон стекла вверх по нотам. */
   find(): void {
     if (!this.ready) return;

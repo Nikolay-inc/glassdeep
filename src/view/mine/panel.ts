@@ -15,6 +15,8 @@ export class Panel {
   private readonly pick: HTMLElement;
   private readonly ride: HTMLButtonElement;
   private readonly rideName = document.createElement('span');
+  private readonly store = el('div', 'stock');
+  private stamp = '';
   private shown = '';
   private left = '';
 
@@ -62,7 +64,8 @@ export class Panel {
     this.pick.setAttribute('aria-valuemin', '0');
     this.pick.setAttribute('aria-valuemax', '100');
 
-    document.getElementById('game')!.append(el('div', 'mine-hud', depth, el('div', 'mine-bar', collapse, this.pick, this.ride)));
+    document.getElementById('game')!.append(el('div', 'mine-hud', depth, el('div', 'mine-bar', collapse, this.pick, this.store, this.ride)));
+    this.frame(this.store, 'ui_plate', 0.36);
   }
 
   /**
@@ -127,6 +130,24 @@ export class Panel {
     this.frame(box, 'ui_plate', 0.36);
     document.getElementById('mine-hud')!.append(box);
     box.addEventListener('animationend', () => box.remove());
+  }
+
+  /** В городе вместо кирки и обвала видны запасы. Металл появляется, когда его выплавили впервые. */
+  town(on: boolean, stock: readonly { icon: string; n: number }[]): void {
+    document.getElementById('mine-hud')!.classList.toggle('town', on);
+    if (!on) return;
+    const stamp = stock.map(({ icon, n }) => `${icon}${n}`).join();
+    if (stamp === this.stamp) return;
+    this.stamp = stamp;
+    this.store.replaceChildren(
+      ...stock.map(({ icon, n }) => {
+        const row = document.createElement('span');
+        const image = this.art.image(icon)?.cloneNode() as HTMLImageElement | undefined;
+        if (image) image.className = 'icon';
+        row.append(...(image ? [image] : []), String(n));
+        return row;
+      }),
+    );
   }
 
   /** Открыта «Вся шахта»: на панели остаётся только глубина и возврат. */

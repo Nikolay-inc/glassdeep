@@ -16,8 +16,10 @@ const SPACE = `
 uniform sampler2D field;
 uniform sampler2D wide;
 uniform sampler2D wallN;
-vec4 fieldAt(vec2 p){return texture2D(field,vec2(p.x,p.y-T)/N);}
-vec4 wideAt(vec2 p){return texture2D(wide,vec2(p.x,p.y-T)/N);}
+// Справа от ствола участков уже нет, там сплошная порода: город шире шахты.
+vec4 past(vec4 f,float x){return mix(f,vec4(1.,0.,0.,f.a),smoothstep(181.,183.,x));}
+vec4 fieldAt(vec2 p){return past(texture2D(field,vec2(p.x,p.y-T)/N),p.x);}
+vec4 wideAt(vec2 p){return past(texture2D(wide,vec2(p.x,p.y-T)/N),p.x);}
 /** Общий для породы и материалов изгиб края: крупные сколы. */
 vec2 bend(vec2 p){return (texture2D(wallN,p/23.,3.5).rg-.5)*4.4+(texture2D(wallN,p/61.+.37,3.).rg-.5)*3.;}
 `;

@@ -312,6 +312,8 @@ export class MineSection {
   won = false;
   /** Находка откопана. Обвал её обратно не прячет. */
   found = false;
+  /** Прибавка к прочности кирки в процентах. Её даёт кузница. */
+  boost = 0;
   private still = 0;
   /** Нетронутый участок: им обвал засыпает поле. */
   private fresh: Uint8Array | null = null;
@@ -331,9 +333,14 @@ export class MineSection {
     for (const h of this.hoppers) h.full = h.good >= h.need;
   }
 
+  /** Сколько клеток берёт кирка вместе с прибавкой кузницы. */
+  get pick(): number {
+    return this.plan.pick + Math.floor((this.plan.pick * this.boost) / 100);
+  }
+
   /** Сколько прочности осталось у кирки, 0..1. */
   get pickLeft(): number {
-    return Math.max(0, 1 - this.dug / this.plan.pick);
+    return Math.max(0, 1 - this.dug / this.pick);
   }
 
   tick(): void {
@@ -369,7 +376,7 @@ export class MineSection {
   dig(x0: number, y0: number, x1: number, y1: number): number {
     if (this.phase !== 'play' && this.phase !== 'done') return 0;
     const [ax, ay, bx, by] = [x0, y0, x1, y1].map((v) => Math.round(v * 16) / 16);
-    const n = this.grid.carve(ax, ay, bx, by, this.phase === 'done' ? 1e9 : this.plan.pick - this.dug);
+    const n = this.grid.carve(ax, ay, bx, by, this.phase === 'done' ? 1e9 : this.pick - this.dug);
     if (n) this.still = 0;
     if (this.phase === 'play') this.dug += n;
     if (n) this.look();
@@ -529,7 +536,7 @@ export class MineSection {
     if (this.hoppers.every((h) => h.full)) return this.enter('melt');
     if (this.still <= SETTLED) return;
     if (this.short()) return this.lose('short');
-    if (this.dug >= this.plan.pick && (this.still > PONDER || !this.idle())) this.lose('pick');
+    if (this.dug >= this.pick && (this.still > PONDER || !this.idle())) this.lose('pick');
   }
 
   /** Осталось ли что нажать: нетронутый динамит или закрытый люк. */

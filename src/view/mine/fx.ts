@@ -25,7 +25,27 @@ const SANDY = [0.36, 0.26, 0.19] as const;
 const FIRE = [1, 0.62, 0.2] as const;
 const SOOT = [0.055, 0.05, 0.055] as const;
 
+/** Небо над городом: звёзды ночью, дождь или снег, огни вдали. */
+export interface Weather {
+  left: number;
+  top: number;
+  ground: number;
+  night: number;
+  /** Сила осадков 0..1 и что идёт. */
+  fall: number;
+  snow: boolean;
+  /** Огни до горизонта: 0..1. */
+  lights: number;
+}
+
+/** Число от 0 до 1, своё у каждой капли и звезды. */
+const own = (i: number, k: number): number => {
+  const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
 export class Fx {
+  weather: Weather | null = null;
   private bits: Bit[] = [];
   private readonly motes = Array.from({ length: MOTES }, () => ({ x: Math.random() * 180, y: Math.random() * MOTE_BOX, vx: 0, vy: 0, s: Math.random(), p: Math.random() * 6.3 }));
   /** Закрыта ли клетка: камешки отскакивают от породы. */
@@ -145,6 +165,7 @@ export class Fx {
 
   /** soft < 0 — клуб пыли, иначе точка: чем больше число, тем резче спадает. */
   dots(each: (x: number, y: number, rx: number, ry: number, angle: number, r: number, g: number, b: number, a: number, soft: number) => void): void {
+    if (this.weather) this.sky(this.weather, performance.now() / 1000, each);
     for (const b of this.bits) {
       const k = 1 - b.t / b.life;
       if (b.kind === 'puff') each(b.x, b.y, b.size, b.size, 0, ...b.tone, Math.min(1, b.t * 8) * k * k * (b.tone === SOOT ? 0.95 : 0.2 * b.thick), -1 - (b.seed % 50));
@@ -155,6 +176,35 @@ export class Fx {
         const f = k * (0.6 + 0.4 * Math.sin(b.t * 17 + b.seed));
         each(b.x, b.y, b.size * 1.6, b.size * 1.6, 0, b.tone[0] * f, b.tone[1] * f * 0.8, b.tone[2] * f * 0.6, 0, 1.2);
       }
+    }
+  }
+
+  private sky(w: Weather, time: number, each: Parameters<Fx['dots']>[0]): void {
+    const high = w.ground - w.top;
+    // Звёзды — только выше террикона, иначе они проступят на склоне.
+    if (w.night > 0.05) {
+      for (let i = 0; i < 70; i++) {
+        const k = w.night * (0.35 + 0.65 * own(i, 3) ** 2) * (0.75 + 0.25 * Math.sin(time * (0.6 + own(i, 4)) + i));
+        const r = 0.25 + 0.4 * own(i, 5) ** 3;
+        each(w.left + own(i, 1) * 180, w.ground - 158 - own(i, 2) * 110, r, r, 0, 0.85 * k, 0.9 * k, k, 0, 0.7);
+      }
+    }
+    if (w.lights > 0) {
+      for (let i = 0; i < 60; i++) {
+        const k = w.lights * (0.35 + 0.65 * w.night) * (0.7 + 0.3 * Math.sin(time * 1.3 + i * 2.7));
+        each(w.left * 0.8 + own(i, 6) * 340 - 100, w.ground - 42 - own(i, 7) ** 2 * 26, 0.55, 0.4, 0, k, 0.66 * k, 0.26 * k, 0, 0.9);
+      }
+    }
+    if (w.fall <= 0) return;
+    const n = Math.floor((w.snow ? 190 : 150) * w.fall);
+    for (let i = 0; i < n; i++) {
+      const near = 0.45 + 0.55 * own(i, 8);
+      const v = w.snow ? 13 * near : 210 * near;
+      const wind = w.snow ? 5 : 26;
+      const y = (own(i, 9) * high + time * v) % high;
+      const x = (((own(i, 10) * 200 + time * wind * near + (w.snow ? Math.sin(time * 0.9 + i) * 3 : 0)) % 200) + 200) % 200;
+      if (w.snow) each(w.left + x - 10, w.top + y, 0.62 * near, 0.62 * near, 0, 0.5 * near, 0.54 * near, 0.62 * near, 0, 0.4);
+      else each(w.left + x - 10, w.top + y, 4.6 * near, 0.16, Math.atan2(210, 26), 0.17 * near, 0.2 * near, 0.25 * near, 0, 0.3);
     }
   }
 

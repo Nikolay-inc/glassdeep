@@ -11,6 +11,8 @@ export const GROUND = -6;
 const PANEL = 34;
 /** На поверхности камера чуть правее, чтобы копёр был виден целиком. */
 const TOWN_SHIFT = 22;
+/** Город шире шахты: на столько клеток он уходит влево и вправо от неё. Всего 420. */
+export const WINGS = 120;
 
 const ease = (k: number): number => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
 const smooth = (k: number): number => ((k = Math.max(0, Math.min(1, k))), k * k * (3 - 2 * k));
@@ -20,8 +22,12 @@ export class Camera {
   cy = 0;
   /** Скорость прокрутки по инерции, клеток в секунду. */
   velocity = 0;
+  /** Левый край экрана в городе: город шире экрана, его двигают вбок. */
+  side = TOWN_SHIFT;
+  drift = 0;
   width = 1080;
   height = 1920;
+  private toSide: number | null = null;
   private anim: { from: number; to: number; t: number; time: number } | null = null;
 
   constructor(private readonly world: World) {}
@@ -34,7 +40,11 @@ export class Camera {
   }
   get left(): number {
     const start = this.frame(0);
-    return TOWN_SHIFT * smooth((start - this.cy) / (start - this.town));
+    return this.side * smooth((start - this.cy) / (start - this.town));
+  }
+  /** Игрок смотрит на город, а не в шахту. */
+  get inTown(): boolean {
+    return this.cy < this.frame(0) - 20;
   }
   get moving(): boolean {
     return this.anim !== null || Math.abs(this.velocity) > 20;
@@ -59,6 +69,16 @@ export class Camera {
     this.anim = { from: this.cy, to: this.clamp(cy), t: 0, time };
   }
 
+  /** Сдвинуть город вбок. */
+  slide(cells: number): void {
+    this.side = Math.max(-WINGS, Math.min(WINGS, this.side + cells));
+  }
+
+  /** Поставить клетку x в середину экрана: игрока зовут к постройке. */
+  lookAt(x: number): void {
+    this.toSide = Math.max(-WINGS, Math.min(WINGS, x - 90));
+  }
+
   jump(cy: number): void {
     this.anim = null;
     this.velocity = 0;
@@ -67,10 +87,19 @@ export class Camera {
 
   pan(cells: number): void {
     this.anim = null;
+    this.toSide = null;
     this.cy = this.clamp(this.cy + cells);
   }
 
   update(dt: number): void {
+    if (this.toSide !== null) {
+      this.side += (this.toSide - this.side) * Math.min(1, dt * 4.5);
+      if (Math.abs(this.toSide - this.side) < 0.2) this.toSide = null;
+    }
+    if (Math.abs(this.drift) > 1) {
+      this.slide(this.drift * dt);
+      this.drift *= Math.exp(-dt * 4);
+    }
     const a = this.anim;
     if (a) {
       a.t = Math.min(a.time, a.t + dt);

@@ -230,6 +230,81 @@ vec2 icon(vec3 p,int k){vec2 h=vec2(9.,0.);
   if(k==4){ADD(cylz(p,.86,.12)-.03,BRASS);h.x=max(h.x,-(cylz(p-vec3(0,0,.16),.70,.10)));ADD(cylz(p-vec3(0,0,.03),.71,.03),DIAL);ADD(bar(p,vec2(0,0),vec2(.34,-.40),.10,.032,.02),RED);ADD(cylz(p-vec3(0,0,.10),.075,.05)-.01,BRASS);
     for(float i=0.;i<9.;i++){float a=2.36+i*.589;vec2 d=vec2(cos(a),sin(a));ADD(bar(p,d*.55,d*.66,.075,.017,.012),DARK);}return h;}
   ADD(box(p-vec3(0,-.30,0),vec3(.62,.50,.18),.08),IRON);ADD(max(abs(length((p.xy-vec2(0,.20))*vec2(1.,.8))-.42)-.075+max(0.,abs(p.z)-.05),.18-p.y),RUST);ADD(cylz(p-vec3(0,-.24,.18),.13,.03)-.01,BRASS);ADD(cylz(p-vec3(0,-.22,.20),.05,.04),DARK);ADD(box(p-vec3(0,-.36,.21),vec3(.028,.12,.03),.005),DARK);return h;}
+// Дома города. Стоят на низком фундаменте, основание на строке −.95.
+#define WHITE 55
+#define COPPER 56
+#define STRIPE 57
+float gable(vec3 p,float w,float y,float t,float d){return max(p.y-y-t*(1.-abs(p.x)/w),box(p-vec3(0,y+t*.4,0),vec3(w,t*.6+.05,d),0.))*.75;}
+float pitch(vec3 p,float w,float y,float t,float d){vec3 r=p-vec3(0,y+t,0);r.x=abs(r.x);float a=atan(t,w);r.xy=rot(-a)*r.xy;return box(r-vec3(length(vec2(w,t))*.5+.03,.01,0),vec3(length(vec2(w,t))*.5+.05,.024,d),.006);}
+float base(vec3 p,float w,float d){return box(p-vec3(0,-.93,.03),vec3(w,.05,d),.01);}
+float stack(vec3 p,float r,float hh){return (length(p.xz)-r*(1.-.22*clamp(p.y/hh,-1.,1.)))*.9+max(0.,abs(p.y)-hh);}
+vec2 town(vec3 p,int k){vec2 h=vec2(9.,0.);
+  if(k==0){ // столовая: длинный кирпичный дом с навесом на столбах, скамья, кухонная труба
+    ADD(box(p-vec3(0,-.48,0),vec3(.94,.42,.42),.01),BRICK);ADD(gable(p,.96,-.06,.34,.41),PLANK);ADD(pitch(p,1.0,-.06,.36,.50),ROOF);ADD(stack(p-vec3(.58,.42,-.12),.10,.40),BRICK);ADD(cyl(p-vec3(.58,.83,-.12),.095,.03)-.006,IRON);
+    vec3 r=p-vec3(-.12,-.16,.66);r.yz=rot(-.30)*r.yz;ADD(box(r,vec3(.80,.018,.26),.005),ROOF);for(float i=-1.5;i<2.;i++)ADD(box(p-vec3(-.12+i*.50,-.55,.82),vec3(.024,.36,.024),.005),WOOD);
+    ADD(box(p-vec3(-.12,-.88,.64),vec3(.82,.03,.26),.01),PLANK);ADD(box(p-vec3(-.58,-.55,.43),vec3(.12,.30,.02),.005),WOOD);ADD(box(p-vec3(.30,-.70,.70),vec3(.24,.018,.06),.005),WOOD);ADD(box(vec3(abs(p.x-.30)-.19,p.y+.78,p.z-.70),vec3(.018,.08,.05),.003),WOOD);
+    pane(p,vec2(-.24,-.46),vec2(.10,.12),.43,h);pane(p,vec2(.12,-.46),vec2(.10,.12),.43,h);pane(p,vec2(.46,-.46),vec2(.10,.12),.43,h);pane(p,vec2(.80,-.46),vec2(.075,.12),.43,h);pane(p,vec2(0.,.10),vec2(.09,.075),.42,h);ADD(base(p,1.02,.92),STONE);return h;}
+  if(k==1){ // мастерская: дощатый сарай, большие ворота, у стены колесо
+    ADD(box(p-vec3(0,-.42,0),vec3(.86,.48,.44),.01),PLANK);ADD(gable(p,.88,.06,.42,.43),PLANK);ADD(pitch(p,.92,.06,.44,.54),ROOF);
+    for(float s=-1.;s<2.;s+=2.){vec3 q=p-vec3(-.14+.19*s,-.54,.46);ADD(box(q,vec3(.18,.35,.022),.005),WOOD);ADD(box(q-vec3(0,.22,.02),vec3(.17,.028,.012),.003),IRON);ADD(box(q-vec3(0,-.22,.02),vec3(.17,.028,.012),.003),IRON);ADD(bar(q,vec2(-.14*s,-.20),vec2(.14*s,.20),.025,.024,.010),WOOD);}
+    ADD(box(p-vec3(-.14,-.14,.48),vec3(.46,.022,.03),.005),IRON);vec3 c=p-vec3(.66,-.68,.56);c.yz=rot(-.16)*c.yz;float R0=length(c.xy);ADD(max(abs(R0-.19)-.026,abs(c.z)-.03),RUST);float a=rep(atan(c.y,c.x),PI/3.);ADD(max(abs(R0*sin(a))-.014,max(R0-.19,abs(c.z)-.015)),RUST);ADD(cylz(c,.04,.05),IRON);
+    ADD(cyl(p-vec3(-.74,-.74,.58),.09,.13)-.012,WOOD);ADD(cyl(p-vec3(-.74,-.68,.58),.102,.012),IRON);ADD(cyl(p-vec3(-.74,-.80,.58),.102,.012),IRON);ADD(stack(p-vec3(-.52,.62,-.15),.055,.26),IRON);
+    pane(p,vec2(-.66,-.34),vec2(.085,.11),.45,h);pane(p,vec2(.44,-.34),vec2(.085,.11),.45,h);pane(p,vec2(.68,-.34),vec2(.075,.11),.45,h);pane(p,vec2(0.,.18),vec2(.13,.08),.44,h);ADD(base(p,.96,.74),STONE);return h;}
+  if(k==2){ // лавка: ложный фасад, полосатый навес, бочки
+    ADD(box(p-vec3(0,-.36,-.05),vec3(.70,.54,.42),.01),PLANK);ADD(box(p-vec3(0,.02,.40),vec3(.76,.62,.03),.01),PLANK);ADD(box(p-vec3(0,.66,.41),vec3(.82,.045,.06),.01),WOOD);ADD(box(p-vec3(0,.36,.45),vec3(.54,.13,.02),.01),WOOD);ADD(box(p-vec3(0,.36,.462),vec3(.49,.09,.014),.004),STRIPE+20);
+    vec3 r=p-vec3(0,-.10,.62);r.yz=rot(-.48)*r.yz;ADD(box(r,vec3(.74,.014,.25),.004),STRIPE);for(float s=-1.;s<2.;s+=2.)ADD(box(p-vec3(.70*s,-.55,.80),vec3(.022,.36,.022),.004),WOOD);
+    ADD(box(p-vec3(0,-.55,.45),vec3(.12,.33,.02),.005),WOOD);pane(p,vec2(-.42,-.48),vec2(.20,.17),.44,h);pane(p,vec2(.42,-.48),vec2(.20,.17),.44,h);
+    ADD(cyl(p-vec3(-.90,-.74,.40),.10,.14)-.012,WOOD);ADD(cyl(p-vec3(-.90,-.66,.40),.115,.012),IRON);ADD(cyl(p-vec3(-.90,-.82,.40),.115,.012),IRON);ADD(box(p-vec3(.92,-.78,.42),vec3(.12,.11,.12),.01),PLANK);ADD(box(p-vec3(.90,-.58,.42),vec3(.09,.08,.10),.01),PLANK);ADD(base(p,1.04,.88),STONE);return h;}
+  if(k==3){ // вокзал: кирпич, часы, платформа под навесом
+    ADD(box(p-vec3(-.10,-.44,0),vec3(.62,.46,.40),.01),BRICK);vec3 g=p+vec3(.10,0,0);ADD(gable(g,.64,.02,.36,.39),BRICK);ADD(pitch(g,.68,.02,.38,.48),ROOF);ADD(cylz(p-vec3(-.10,.14,.42),.135,.03)-.012,BRASS);ADD(cylz(p-vec3(-.10,.14,.455),.115,.01),DIAL);ADD(bar(p,vec2(-.10,.14),vec2(-.10,.22),.47,.010,.006),DARK);ADD(bar(p,vec2(-.10,.14),vec2(-.04,.12),.47,.010,.006),DARK);
+    vec3 r=p-vec3(.0,-.12,.60);r.yz=rot(-.14)*r.yz;ADD(box(r,vec3(1.04,.020,.30),.005),ROOF);for(float i=-1.5;i<2.;i++){ADD(box(p-vec3(i*.62,-.53,.80),vec3(.026,.38,.026),.005),IRON);ADD(bar(p,vec2(i*.62-.12,-.18),vec2(i*.62,-.32),.80,.014,.012),IRON);}
+    ADD(box(p-vec3(0,-.88,.55),vec3(1.06,.05,.40),.01),STONE);ADD(box(p-vec3(-.10,-.55,.41),vec3(.11,.29,.02),.005),WOOD);pane(p,vec2(-.46,-.46),vec2(.11,.14),.41,h);pane(p,vec2(.26,-.46),vec2(.11,.14),.41,h);ADD(box(p-vec3(.78,-.74,.30),vec3(.16,.10,.12),.01),PLANK);return h;}
+  if(k==4){ // кузница: камень, открытый горн, наковальня
+    ADD(box(p-vec3(0,-.46,-.05),vec3(.78,.44,.40),.03)+.012*f3(p*8.,3),STONE);h.x=max(h.x,-box(p-vec3(-.12,-.56,.30),vec3(.36,.36,.34),.08));ADD(box(p-vec3(-.12,-.56,-.02),vec3(.34,.34,.02),0.),DARK);ADD(gable(p,.80,-.04,.36,.38),STONE);ADD(pitch(p,.84,-.04,.38,.48),ROOF);
+    ADD(stack(p-vec3(.52,.46,-.10),.16,.46),STONE);ADD(box(p-vec3(.52,.93,-.10),vec3(.15,.035,.15),.01),IRON);ADD(box(p-vec3(-.12,-.76,.10),vec3(.22,.12,.10),.02),STONE);ADD((length((p-vec3(-.12,-.62,.12))/vec3(.15,.07,.08))-1.)*.05,FLAME);
+    ADD(cyl(p-vec3(-.12,-.80,.52),.09,.09),WOOD);ADD(box(p-vec3(-.12,-.64,.52),vec3(.15,.045,.06),.015),IRON);ADD(box(p-vec3(-.12,-.71,.52),vec3(.07,.035,.045),.01),IRON);pane(p,vec2(.52,-.46),vec2(.11,.12),.36,h);pane(p,vec2(-.62,-.46),vec2(.075,.11),.36,h);ADD(base(p,.94,.70),STONE);return h;}
+  if(k==5){ // водонапорная башня
+    for(float s=-1.;s<2.;s+=2.){ADD(bar(p-vec3(0,0,.24),vec2(.50*s,-.92),vec2(.34*s,.12),0.,.035,.035),IRON);ADD(bar(p+vec3(0,0,.24),vec2(.46*s,-.92),vec2(.32*s,.12),0.,.03,.03),IRON);ADD(bar(p-vec3(0,0,.25),vec2(-.47*s,-.74),vec2(.42*s,-.32),0.,.014,.014),IRON);ADD(bar(p-vec3(0,0,.25),vec2(-.41*s,-.30),vec2(.36*s,.08),0.,.014,.014),IRON);}
+    ADD(box(p-vec3(0,-.31,.24),vec3(.42,.022,.022),.004),IRON);ADD(cyl(p-vec3(0,.14,0),.52,.022),PLANK);ADD(cyl(p-vec3(0,.48,0),.45,.32)-.01,PLANK);for(float i=0.;i<4.;i++)ADD(cyl(p-vec3(0,.23+.17*i,0),.466,.014),IRON);
+    float c=length(p.xz)-.54*clamp((1.12-p.y)/.30,0.,1.);ADD(max(c,abs(p.y-.96)-.15)*.6,ROOF);ADD(cyl(p-vec3(0,-.30,0),.045,.44),IRON);ADD(box(p-vec3(0,-.72,.05),vec3(.24,.20,.20),.01),PLANK);ADD(box(p-vec3(0,-.50,.05),vec3(.29,.025,.26),.005),ROOF);pane(p,vec2(0.,-.70),vec2(.075,.075),.26,h);
+    for(float s=-1.;s<2.;s+=2.)ADD(box(p-vec3(.34+.045*s,-.18,.40),vec3(.010,.72,.010),0.),RUST);ADD(box(vec3(p.x-.34,rep(p.y,.11),p.z-.40),vec3(.05,.009,.009),0.)+max(0.,abs(p.y+.18)-.70),RUST);ADD(base(p,.62,.46),STONE);return h;}
+  if(k==6){ // банк: камень, колонны, фронтон, железная дверь
+    ADD(box(p-vec3(0,-.36,-.05),vec3(.72,.54,.40),.01),STONE);ADD(box(p-vec3(0,.20,.02),vec3(.80,.05,.52),.01),STONE);ADD(gable(p,.78,.24,.28,.46),STONE);ADD(pitch(p,.82,.24,.30,.50),STONE);ADD(cylz(p-vec3(0,.34,.47),.085,.02),BRASS);
+    for(float s=-1.;s<2.;s+=2.){ADD(cyl(p-vec3(.36*s,-.34,.46),.075-.012*p.y,.46),STONE);ADD(box(p-vec3(.36*s,.12,.46),vec3(.11,.035,.11),.01),STONE);ADD(box(p-vec3(.36*s,-.80,.46),vec3(.11,.035,.11),.01),STONE);}
+    ADD(box(p-vec3(0,-.52,.36),vec3(.16,.32,.03),.01),IRON);vec2 q=abs(p.xy-vec2(0,-.52))-vec2(.11,.24);ADD(length(vec3(q,p.z-.40))-.022,BRASS);ADD(tor(p-vec3(0,-.52,.40),.05,.012),BRASS);pane(p,vec2(-.56,-.36),vec2(.075,.16),.36,h);pane(p,vec2(.56,-.36),vec2(.075,.16),.36,h);
+    for(float i=0.;i<3.;i++)ADD(box(p-vec3(0,-.93+.035*i,.60-.07*i),vec3(.80-.08*i,.025,.20),.005),STONE);return h;}
+  if(k==7){ // школа: белёные доски, башенка с колоколом, широкие ступени
+    ADD(box(p-vec3(0,-.46,0),vec3(.84,.44,.42),.01),WHITE);ADD(gable(p,.86,-.02,.36,.41),WHITE);ADD(pitch(p,.90,-.02,.38,.50),ROOF);ADD(box(p-vec3(0,.46,.12),vec3(.16,.22,.16),.01),WHITE);h.x=max(h.x,-box(p-vec3(0,.54,.12),vec3(.10,.11,.3),.03));ADD(box(vec3(abs(p.x)-.14,p.y-.54,abs(p.z-.12)-.14),vec3(.02,.13,.02),0.),WHITE);
+    ADD((length((p-vec3(0,.53,.12))/vec3(.07,.075,.07))-1.)*.06,BRASS);float c=max(abs(p.x),abs(p.z-.12))-.23*clamp((1.00-p.y)/.32,0.,1.);ADD(max(c,abs(p.y-.84)-.16)*.6,ROOF);ADD(box(p-vec3(0,-.56,.43),vec3(.13,.32,.02),.005),WOOD);
+    pane(p,vec2(-.62,-.42),vec2(.085,.15),.43,h);pane(p,vec2(-.34,-.42),vec2(.085,.15),.43,h);pane(p,vec2(.34,-.42),vec2(.085,.15),.43,h);pane(p,vec2(.62,-.42),vec2(.085,.15),.43,h);pane(p,vec2(0.,.08),vec2(.10,.08),.42,h);for(float i=0.;i<3.;i++)ADD(box(p-vec3(0,-.92+.04*i,.66-.08*i),vec3(.32-.03*i,.025,.18),.005),STONE);ADD(base(p,.92,.50),STONE);return h;}
+  if(k==8){ // музей: тёмный кирпич, арочные окна, медная крыша
+    ADD(box(p-vec3(0,-.36,0),vec3(.84,.54,.42),.01),BRICK);ADD(box(p-vec3(0,.21,.02),vec3(.90,.045,.48),.01),STONE);vec3 r=p-vec3(0,.42,0);float d=box(r,vec3(.84-.32*clamp((p.y-.24)/.38,0.,1.),.19,.42),.01)*.75;ADD(d,COPPER);ADD(box(p-vec3(0,.63,0),vec3(.50,.022,.20),.005),COPPER);
+    ADD(box(p-vec3(0,.02,.44),vec3(.26,.30,.06),.01),BRICK);ADD(gable(p-vec3(0,0,.44),.30,.32,.16,.08),STONE);ADD(box(p-vec3(0,-.58,.50),vec3(.13,.32,.02),.005),WOOD);ADD(max(length(p.xy-vec2(0,-.26))-.13,abs(p.z-.50)-.02),WOOD);
+    for(float s=-1.;s<2.;s+=2.)for(float i=0.;i<2.;i++){vec2 c=vec2((.40+.27*i)*s,-.38);pane(p,c,vec2(.08,.20),.43,h);ADD(max(abs(length(p.xy-c-vec2(0,.20))-.105)-.022,max(abs(p.z-.45)-.02,c.y+.20-p.y)),STONE);}
+    pane(p,vec2(0.,.08),vec2(.10,.10),.51,h);for(float i=0.;i<4.;i++)ADD(box(p-vec3(0,-.93+.035*i,.74-.07*i),vec3(.40-.03*i,.022,.18),.005),STONE);ADD(base(p,.92,.50),STONE);return h;}
+  if(k==9){ // электростанция: цех, три трубы, баки
+    ADD(box(p-vec3(-.12,-.52,0),vec3(.78,.40,.42),.01),BRICK);vec3 g=vec3(rep(p.x+.12,.52),p.yz);if(abs(p.x+.12)<.80)ADD(gable(g,.27,-.13,.16,.40),BRICK);if(abs(p.x+.12)<.86)ADD(pitch(g,.27,-.13,.17,.46),ROOF);
+    for(float i=0.;i<3.;i++){vec3 c=p-vec3(-.62+.42*i,.36,-.22);ADD(stack(c,.095,.66),BRICK);ADD(cyl(c-vec3(0,.65,0),.085,.03)-.006,IRON);ADD(cyl(c-vec3(0,.30,0),.092,.012),IRON);ADD(cyl(c-vec3(0,.0,0),.10,.012),IRON);}
+    ADD(cyl(p-vec3(.84,-.62,.10),.17,.28)-.01,IRON);ADD((length((p-vec3(.84,-.34,.10))/vec3(.18,.09,.18))-1.)*.09,IRON);ADD(cylx(p-vec3(.66,-.36,.32),.035,.22),RUST);ADD(cyl(p-vec3(.48,-.52,.44),.035,.18),RUST);
+    ADD(box(p-vec3(-.12,-.62,.43),vec3(.17,.28,.02),.005),RUST);for(float i=0.;i<4.;i++)if(i!=1.5)pane(p,vec2(-.76+.21*i+step(1.5,i)*.44,-.46),vec2(.065,.17),.43,h);ADD(base(p-vec3(.05,0,0),1.06,.52),STONE);return h;}
+  // Большой копёр: стальные фермы, два колеса, машинное здание.
+  for(float s=-1.;s<2.;s+=2.){for(float z=-1.;z<2.;z+=2.)ADD(bar(p-vec3(0,0,.24*z),vec2(.56*s,-1.52),vec2(.24*s,1.02),0.,.045,.04),IRON);
+    for(float i=0.;i<5.;i++){float a=mix(.54,.25,i/5.),b=mix(.54,.25,(i+1.)/5.),y=-1.46+.49*i;ADD(bar(p-vec3(0,0,.26),vec2(-a*s,y),vec2(b*s,y+.49),0.,.018,.016),IRON);}}
+  float lev=floor((p.y+1.46)/.49+.5);lev=clamp(lev,0.,5.);ADD(box(p-vec3(0,-1.46+.49*lev,.26),vec3(mix(.55,.25,lev/5.),.026,.026),.004),IRON);
+  ADD(box(p-vec3(0,1.03,0),vec3(.62,.03,.40),.01),IRON);ADD(box(p-vec3(0,1.17,.38),vec3(.62,.010,.010),0.),IRON);{float x=repn(p.x,.155,4.);ADD(box(vec3(x,p.y-1.10,p.z-.38),vec3(.010,.08,.010),0.),IRON);}
+  for(float s=-1.;s<2.;s+=2.){vec3 c=p-vec3(.28*s,1.34,.10*s);float R0=length(c.xy);ADD(max(abs(R0-.27)-.028,abs(c.z)-.04)-.004,RUST);float a=rep(atan(c.y,c.x),PI/5.);ADD(max(abs(R0*sin(a))-.012,max(R0-.27,abs(c.z)-.016)),RUST);ADD(cylz(c,.05,.09),IRON);ADD(length(p-vec3(.58*s,1.09,.36))-.045,FLAME);ADD(length(p-vec3(.47*s,-.50,.30))-.035,FLAME);}
+  ADD(bar(p,vec2(-.55,1.02),vec2(0.,1.74),-.10,.024,.03),IRON);ADD(bar(p,vec2(.55,1.02),vec2(0.,1.74),-.10,.024,.03),IRON);ADD(box(p-vec3(0,-1.20,.10),vec3(.40,.30,.30),.01),BRICK);ADD(box(p-vec3(0,-.88,.10),vec3(.45,.028,.36),.006),ROOF);ADD(box(p-vec3(0,-1.28,.41),vec3(.10,.22,.02),.005),RUST);
+  pane(p,vec2(-.26,-1.16),vec2(.07,.10),.41,h);pane(p,vec2(.26,-1.16),vec2(.07,.10),.41,h);ADD(box(p-vec3(0,-1.52,.05),vec3(.72,.05,.46),.01),STONE);
+  return h;}
+// Мелочи города: фонарь, бочки, брёвна, забор, акация, тополь.
+#define LEAF 58
+vec2 prop(vec3 p,int k){vec2 h=vec2(9.,0.);
+  if(k==0){ADD(cyl(p-vec3(0,-.20,0),.030,.74),IRON);ADD(cyl(p-vec3(0,-.90,0),.09,.05)-.02,IRON);ADD(cyl(p-vec3(0,.56,0),.05,.025)-.01,IRON);ADD(cyl(p-vec3(0,.72,0),mix(.08,.13,clamp((p.y-.60)/.24,0.,1.)),.12),FLAME);ADD(max(length(p.xz)-.19*clamp((1.02-p.y)/.16,0.,1.),abs(p.y-.93)-.08)*.6,IRON);ADD(box(vec3(abs(p.x)-.11,p.y-.72,p.z-.06),vec3(.010,.13,.010),0.),IRON);return h;}
+  if(k==1){for(float i=0.;i<2.;i++){vec3 c=p-vec3(-.52+.50*i,-.50,.10-.2*i);float r=.24-.10*c.y*c.y;ADD((length(c.xz)-r)*.8+max(0.,abs(c.y)-.32),WOOD);ADD(cyl(c-vec3(0,.18,0),.243,.018),IRON);ADD(cyl(c+vec3(0,.18,0),.243,.018),IRON);}ADD(box(p-vec3(.52,-.58,.05),vec3(.27,.25,.25),.015),PLANK);ADD(box(p-vec3(.46,-.12,.0),vec3(.20,.18,.18),.015),PLANK);return h;}
+  if(k==2){for(float r=0.;r<3.;r++)for(float i=0.;i<4.-r;i++){vec3 c=p-vec3((i-(3.-r)*.5)*.40,-.62+.34*r,0);ADD(cylz(c,.19,.42)-.008,WOOD);ADD(cylz(c-vec3(0,0,.42),.165,.012),PLANK);}return h;}
+  if(k==3){for(float i=-3.;i<4.;i++)ADD(box(p-vec3(i*.30,-.10+.03*sin(i*4.),0),vec3(.10,.44,.022),.01),PLANK);ADD(box(p-vec3(0,.10,-.05),vec3(1.05,.045,.022),.005),WOOD);ADD(box(p-vec3(0,-.30,-.05),vec3(1.05,.045,.022),.005),WOOD);return h;}
+  if(k==4){ADD(cyl(p-vec3(0,-.70,0),.06,.26),WOOD);float d=9.;for(float i=0.;i<9.;i++){float a=i*2.4;d=min(d,length(p-vec3(cos(a)*.38,.06+.24*sin(i*1.7),sin(a)*.25))-.34);}ADD((d+.16*(f3(p*6.,4)-.5)+.05*(f3(p*22.,2)-.5))*.6,LEAF);return h;}
+  ADD(cyl(p-vec3(0,-.90,0),.030,.10),WOOD);float w=.19*sqrt(max(0.,1.-pow(abs(p.y+.05)/1.0,2.4)))+.005;ADD((length(p.xz)-w+.10*(f3(p*vec3(9.,4.,9.),4)-.5)+.05*(f3(p*26.,2)-.5))*.55+max(0.,abs(p.y+.05)-.97),LEAF);return h;}
 // Находки: вещи шахтёров, древности, окаменелости, самоцветы — по шесть.
 #define BONE 51
 #define AMBER 52
@@ -284,7 +359,7 @@ vec2 find(vec3 p,int k){vec2 h=vec2(9.,0.);
   if(k==20){ADD(cry(p,vec3(-.06,-.46,.05),.05,.30,1.42),GEM);ADD(cry(p,vec3(.34,-.42,.10),-.42,.17,.82),GEM);ADD(cry(p,vec3(-.40,-.42,.10),.50,.14,.72),GEM);return h;}
   float w=.20+.05*mod(s,2.);ADD(cry(p,vec3(.0,-.46,.05),.06-.05*s,w,1.36),GEM);ADD(cry(p,vec3(.24,-.44,.12),-.46,w*.78,1.02),GEM);ADD(cry(p,vec3(-.26,-.44,.10),.48,w*.82,1.08),GEM);ADD(cry(p,vec3(.42,-.42,.0),-.95,w*.55,.74),GEM);ADD(cry(p,vec3(-.44,-.42,.02),.98,w*.55,.70),GEM);ADD(cry(p,vec3(.08,-.42,.28),-.10,w*.6,.72),GEM);
   return h;}
-vec2 scene(vec3 p){if(K>=100)return find(p,K-100);if(K==60)return girder(p);if(K>=40)return icon(p,K-40);if(K>=30)return ui(p,K-30);if(K>=20)return ingot(p,K-20);
+vec2 scene(vec3 p){if(K>=100)return find(p,K-100);if(K>=90)return prop(p,K-90);if(K>=70)return town(p,K-70);if(K==60)return girder(p);if(K>=40)return icon(p,K-40);if(K>=30)return ui(p,K-30);if(K>=20)return ingot(p,K-20);
   if(K==0)return lantern(p);if(K==1)return support(p);if(K==2)return cart(p);if(K==3)return mould(p);if(K==4)return spout(p);if(K==5)return lift(p);
   if(K==6)return beam(p);if(K==7)return rails(p);if(K==8)return chain(p);if(K==9)return headframe(p);if(K==10)return smelter(p);if(K==11)return house(p);if(K==12)return man(p);if(K==14)return gate(p,false);if(K==15)return gate(p,true);if(K==16)return splitter(p);if(K==17)return dynamite(p);if(K==18)return detonator(p);if(K==19)return chute(p);return hatch(p);}
 
@@ -321,6 +396,11 @@ Mat look(vec3 p,int m){
   else if(m==22){r.c=mix(vec3(.62,.26,.115),vec3(.30,.105,.05),smoothstep(.4,.75,a));r.gloss=1.;r.power=28.;}
   else if(m==23){r.c=vec3(.40,.42,.45)*(.8+.4*b);r.gloss=1.2;r.power=36.;}
   else if(m==24){r.c=mix(vec3(.82,.54,.11),vec3(.50,.28,.05),smoothstep(.4,.75,a));r.gloss=1.3;r.power=34.;}
+  else if(m==WHITE){float e=abs(fract(p.y*15.)-.5);r.c=mix(vec3(.30,.28,.25),vec3(.46,.44,.40),f3(vec3(p.x*5.,p.y*40.,p.z*5.),4))*(.8+.35*a)*mix(.35,1.,smoothstep(.5,.42,e));}
+  else if(m==COPPER){r.c=mix(vec3(.085,.20,.155),vec3(.13,.11,.065),smoothstep(.48,.7,a))*(.7+.5*b);r.gloss=.35;}
+  else if(m==STRIPE){r.c=mix(vec3(.42,.38,.31),vec3(.28,.045,.03),step(.5,fract(p.x*5.2)))*(.75+.4*b);}
+  else if(m==STRIPE+20)r.c=vec3(.26,.20,.12)*(.8+.4*a);
+  else if(m==LEAF){r.c=mix(vec3(.018,.030,.012),vec3(.085,.110,.036),f3(p*18.,4))*(.6+.8*b);}
   else if(m==BONE){r.c=mix(vec3(.24,.165,.10),vec3(.62,.50,.35),a)*(.7+.5*b);r.gloss=.35;r.power=16.;}
   else if(m==CLAY){r.c=mix(vec3(.34,.145,.070),vec3(.52,.27,.15),a)*(.75+.4*b);float z=smoothstep(.03,.02,abs(p.y+.02))+smoothstep(.02,.012,abs(abs(p.y+.02)-.07));r.c=mix(r.c,vec3(.06,.035,.03),clamp(z,0.,1.)*.85);r.gloss=.2;}
   else if(m==AMBER){float d=length(p.xy/vec2(.72,.80));vec2 q=p.xy-vec2(.05,.02);float fly=min(length(q/vec2(.10,.17)),length((q-vec2(0,.21))/vec2(.08,.07)));for(float i=-1.;i<2.;i++)for(float s=-1.;s<2.;s+=2.)fly=min(fly,length(vec2(abs(q.y-.05-.07*i-abs(q.x)*.5*i)*30.,max(0.,abs(q.x-.13*s)-.12)*30.)));float wing=length((q-vec2(.13*sign(q.x),-.10))/vec2(.09,.20));

@@ -18,7 +18,8 @@ import { INGOT, LOADED, Smelter, drawn, haul } from './mine/smelter';
 import { Sound } from './mine/sound';
 import { strataNear } from './mine/strata';
 import { Switches } from './mine/switches';
-import { Town } from './mine/town';
+import { Tags } from './mine/tags';
+import { RAISE, Town } from './mine/town';
 import { FLIGHT, flying, hidden, type Flying } from './mine/treasure';
 
 /** За кадр не больше стольких шагов: дальше мир замедляется, но не пропускает шаги. */
@@ -26,6 +27,8 @@ const MAX_STEPS = 8;
 /** Участок просыпается чуть раньше, чем попадает на экран. */
 const WAKE = 20;
 const SAVE_EVERY = 3;
+/** В каком порядке показывать запасы. */
+const METALS = ['quartz', 'iron', 'copper', 'gold'] as const;
 /** Подсказка: сколько ждать, сколько кирка едет и сколько отдыхает, секунды. */
 const HINT = { wait: 1.6, move: 2.4, pause: 1, step: 8 } as const;
 
@@ -46,7 +49,8 @@ export class MineScene extends Phaser.Scene {
   view!: Camera;
   controls!: Controls;
   readonly fx = new Fx();
-  readonly town = new Town();
+  town!: Town;
+  private tags!: Tags;
   readonly lift = new Lift(GROUND);
   private readonly audio = new Sound();
   /** Время кадра и доля подготовки картинки, мс. */
@@ -88,6 +92,8 @@ export class MineScene extends Phaser.Scene {
   create(): void {
     const { world, art } = this.start;
     this.view = new Camera(world);
+    this.town = new Town(world, (n) => art.has(n));
+    this.town.knock = () => this.audio.hammer();
     this.resize();
     this.view.jump(this.start.cy ?? this.view.frame(world.current));
     const renderer = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
@@ -116,6 +122,7 @@ export class MineScene extends Phaser.Scene {
       tap: (i) => void world.tap(i),
     });
     this.hud = new Panel(art, () => this.collapse(), () => this.map.toggle());
+    this.tags = new Tags(world, art, (i) => this.build(i));
     this.map = new MineMap(this.mapHost(), (on) => {
       this.controls.cancel();
       this.hud.mapped(on);
@@ -172,6 +179,7 @@ export class MineScene extends Phaser.Scene {
     }
     if (i < 0) town.update(GROUND, left, time, 0, fx);
     const shaft = lift.draw(top, top + rows, time);
+    fx.weather = null;
     const f: Frame = {
       ...this.frame(time, top, rows, shown, shaft),
       heat: () => 0,
@@ -212,6 +220,16 @@ export class MineScene extends Phaser.Scene {
       this.fx.strike(x1 - (dx / d) * 2, y1 - (dy / d) * 2);
       this.audio.stone();
     }
+  }
+
+  /** Построить: слитки ушли, дом растёт на глазах. */
+  private build(i: number): void {
+    if (this.town.busy || !this.world.build(i)) return;
+    this.town.raise(i);
+    this.view.lookAt(this.town.tags[i].x);
+    this.audio.gate(true);
+    window.setTimeout(() => this.audio.ingot(), RAISE.clear * 1000);
+    this.save(true);
   }
 
   collapse(): void {
@@ -308,7 +326,11 @@ export class MineScene extends Phaser.Scene {
     this.shake *= Math.exp(-dt * (this.shake > 1.6 ? 4 : 7));
     if (this.flash && (this.flash.t += dt) > 0.5) this.flash = null;
     fx.step(dt, now / 1000);
+    fx.weather = view.top < GROUND ? this.town.sky(view.left, view.top, GROUND, now / 1000) : null;
     this.hud.update(world.metres, world.here.pickLeft);
+    const inTown = view.inTown && !this.map.shown;
+    this.hud.town(inTown, METALS.filter((m) => m in world.stock).map((m) => ({ icon: `ingot_${INGOT[m]}`, n: world.stock[m]! })));
+    this.tags.update(this.town.tags.map(({ x, y }) => ({ x: (x - view.left) / W, y: (y - view.top) / W })), inTown);
     this.measure(now);
     if (now - this.savedAt > SAVE_EVERY * 1000) this.save(false);
   }
@@ -369,8 +391,7 @@ export class MineScene extends Phaser.Scene {
     }
     const s = world.section(view.focus)!;
     this.audio.update(world.moved / 90, s.phase === 'fall' ? 1 - s.t / FALL_SWEEP / 1.4 : s.phase === 'fail' ? 0.25 : 0, s.phase === 'melt' ? 1 : (smelters.get(s.index)?.fire ?? 0) * 0.12);
-    const inTown = view.cy < view.frame(0) - 20;
-    lift.update(inTown ? null : lift.dock(this.leaving?.section ?? view.focus), this.controls.held, dt);
+    lift.update(view.inTown ? null : lift.dock(this.leaving?.section ?? view.focus), this.controls.held, dt);
   }
 
   /** После плавки: слиток едет в клеть, клеть — наверх, а камера опускается к следующему участку. */
@@ -509,8 +530,11 @@ export class MineScene extends Phaser.Scene {
   /** Лампы, чей свет попадает в кадр. Мест в шейдере дюжина, поэтому берём ближние к середине. */
   private near(lamp: Lamp, rest: Lamp[], top: number, rows: number): Lamp[] {
     const mid = top + rows / 2;
+    const { left } = this.view;
+    // В городе ламп больше, чем мест: далёкие вбок не видны, а закат нужен всегда.
+    const far = (l: Lamp): number => (l.radius > 200 ? 0 : Math.abs(l.y - mid) + (top < GROUND ? Math.abs(l.x - left - W / 2) * 0.6 : 0));
     // Первым всегда идёт фонарь: только у него есть луч.
-    return [lamp, ...rest.filter((l) => l.y + l.radius > top && l.y - l.radius < top + rows).sort((a, b) => Math.abs(a.y - mid) - Math.abs(b.y - mid))].slice(0, LIGHTS);
+    return [lamp, ...rest.filter((l) => l.y + l.radius > top && l.y - l.radius < top + rows && l.x + l.radius > left && l.x - l.radius < left + W).sort((a, b) => far(a) - far(b))].slice(0, LIGHTS);
   }
 
   /** Камни у самой камеры: тёмные, не в фокусе, чуть сдвигаются вслед за фонарём и прокруткой. */

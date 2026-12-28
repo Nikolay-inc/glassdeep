@@ -4,6 +4,7 @@ import type { Material } from './materials';
 import { MineSection, ROWS, type MineEvent, type Plan, type SavedSection } from './mine';
 import { BRUSH } from './sand';
 import { planAt } from './sections';
+import { BUILDINGS, FORGE, affords, type Lot } from './town';
 
 /** Участок — это 25 метров на счётчике. */
 export const METRES = 25;
@@ -14,6 +15,7 @@ export type Op =
   | [step: number, op: 'fall']
   | [step: number, op: 'skip']
   | [step: number, op: 'tap', device: number]
+  | [step: number, op: 'build', building: number]
   | [step: number, op: 'awake', from: number, to: number];
 
 export type Stock = Partial<Record<Material, number>>;
@@ -25,6 +27,7 @@ export interface SavedWorld {
   deep: number;
   stock: Stock;
   finds?: string[];
+  built?: number[];
   /** Только открытые участки: остальные такие же, как в файлах. */
   sections: SavedSection[];
 }
@@ -39,6 +42,8 @@ export class World {
   stock: Stock = {};
   /** Что откопано и уехало наверх, по порядку. */
   finds: string[] = [];
+  /** Построенное в городе: номера из BUILDINGS в порядке стройки. */
+  built: number[] = [];
   events: MineEvent[] = [];
   /** Если задан, сюда пишется весь ввод. */
   record: Op[] | null = null;
@@ -58,10 +63,16 @@ export class World {
     const plan = i < 0 ? null : this.plans(i);
     if (!plan) return null;
     const s = (this.made[i] = new MineSection(plan, i, (e) => this.on(e)));
+    s.boost = this.boost;
     const q = this.kept[i];
     this.kept[i] = undefined;
     if (q) s.restore(q);
     return s;
+  }
+
+  /** Прибавка к прочности кирки в процентах. */
+  private get boost(): number {
+    return this.built?.includes(FORGE) ? 10 : 0;
   }
 
   /** Участок, на котором сейчас работает игрок. */
@@ -126,6 +137,23 @@ export class World {
     return true;
   }
 
+  /** Что с местом под постройку. */
+  lot(i: number): Lot {
+    if (this.built.includes(i)) return 'built';
+    if (this.current + 1 < BUILDINGS[i].from) return 'closed';
+    return affords(this.stock, BUILDINGS[i].price) ? 'ready' : 'poor';
+  }
+
+  /** Построить: слитки списываются сразу. */
+  build(i: number): boolean {
+    if (this.lot(i) !== 'ready') return false;
+    this.record?.push([this.step, 'build', i]);
+    for (const [of, n] of Object.entries(BUILDINGS[i].price) as [Material, number][]) this.stock[of] = this.stock[of]! - n;
+    this.built.push(i);
+    for (const s of this.made) if (s) s.boost = this.boost;
+    return true;
+  }
+
   /** Тап во время плавки. */
   skip(): boolean {
     if (!this.here.skip()) return false;
@@ -162,6 +190,7 @@ export class World {
     }
     for (const v of [this.step, this.deep, this.current, ...this.awake, ...Object.entries(this.stock).sort().map(([, n]) => n)]) mix(v);
     for (const c of this.finds.join()) mix(c.charCodeAt(0));
+    for (const b of this.built) mix(b + 1);
     return (h >>> 0).toString(16).padStart(8, '0');
   }
 
@@ -173,6 +202,7 @@ export class World {
       deep: this.deep,
       stock: { ...this.stock },
       finds: [...this.finds],
+      built: [...this.built],
       sections: Array.from({ length: this.current + 1 }, (_, i) => this.kept[i] ?? this.section(i)!.save()),
     };
   }
@@ -198,6 +228,7 @@ export class World {
     w.deep = d.deep;
     w.stock = { ...d.stock };
     w.finds = [...(d.finds ?? [])];
+    w.built = [...(d.built ?? [])];
     w.made.length = 0;
     w.kept.splice(0, w.kept.length, ...d.sections);
     w.current = d.sections.length - 1;
@@ -219,6 +250,7 @@ export function replay(ops: readonly Op[], until: number, world = new World()): 
       else if (o[1] === 'fall') world.collapse();
       else if (o[1] === 'skip') world.skip();
       else if (o[1] === 'tap') world.tap(o[2]);
+      else if (o[1] === 'build') world.build(o[2]);
       else world.setAwake(o[2], o[3]);
     }
     if (world.step < until) world.tick();

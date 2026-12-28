@@ -19,7 +19,7 @@ export const ART = list as unknown as Record<string, Entry>;
 
 /** Что нужно игре на старте: первая зона и поверхность. Остальное догружается, когда понадобится. */
 const START =
-  /^(tex_(clay|rock|wall)|(lump|pile)_(coal|iron|quartz)|hopper|firebox|furnace|minecart|mould|lantern|support|spout|beam|rails|chain|boulder|sky|headframe|b_(smelter|house)|foreman|lift|hatch|ui_(button|plate|tube)|ic_(pickaxe|collapse|mine|depth)|ingot)([._]|$)/;
+  /^(tex_(clay|rock|wall)|(lump|pile)_(coal|iron|quartz)|hopper|firebox|furnace|minecart|mould|lantern|support|spout|beam|rails|chain|boulder|sky|headframe|b_smelter|foreman|lift|hatch|ui_(button|plate|tube)|ic_(pickaxe|collapse|mine|depth)|ingot)([._]|$)/;
 /** Что появляется глубже: номер участка с нуля, к которому картинки должны быть готовы. */
 const LATER: readonly (readonly [number, RegExp])[] = [
   [9, /^(gate_|girder)/],
@@ -27,6 +27,8 @@ const LATER: readonly (readonly [number, RegExp])[] = [
   [36, /^(lump|pile)_copper/],
   // Находки игру не держат: без картинки вместо вещи просто блестит порода.
   [Infinity, /^(thing|relic|fossil|gem)_/],
+  // Город тоже достраивается на глазах: дома встают, как только загрузятся.
+  [Infinity, /^(b_|prop_)/],
 ];
 /** Картинки, без которых участок section не показать. */
 export const startNames = (section = 0): string[] =>

@@ -1,4 +1,4 @@
-/** Касания и мышь: один палец копает, тап по устройству включает его, два пальца или клеть двигают мир, колесо прокручивает. */
+/** Касания и мышь: один палец копает, в городе — двигает его, тап по устройству включает его, два пальца или клеть двигают мир, колесо прокручивает. */
 
 import { SHAFT } from '../core/mine';
 import { CELL, type Camera } from './camera';
@@ -39,6 +39,9 @@ export class Controls {
   private stroke: Point[] = [];
   private deadline = 0;
   private lastMove = 0;
+  /** Город двигают либо вбок, либо вниз: иначе он уезжает наискосок. */
+  private axis: 'x' | 'y' | null = null;
+  private way: Point = { x: 0, y: 0 };
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -91,7 +94,8 @@ export class Controls {
       if (this.mode === 'wait' || this.mode === 'touch' || this.mode === 'dig') this.pan();
       return;
     }
-    if (p.x >= GRAB) {
+    if (this.camera.inTown) this.pan();
+    else if (p.x >= GRAB) {
       this.pan();
       this.held = p.y;
     } else if (this.host.press()) {
@@ -114,17 +118,26 @@ export class Controls {
   private move(e: PointerEvent): void {
     const before = this.fingers.get(e.pointerId);
     if (!before) {
-      this.canvas.style.cursor = this.at(e).x >= GRAB ? 'grab' : 'crosshair';
+      this.canvas.style.cursor = this.camera.inTown || this.at(e).x >= GRAB ? 'grab' : 'crosshair';
       return;
     }
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.mode === 'pan') {
       const now = performance.now();
       // Средняя точка пальцев сдвинулась на долю пути одного из них.
-      const cells = (before.y - e.clientY) / this.cssPerCell() / this.fingers.size;
+      let cells = (before.y - e.clientY) / this.cssPerCell() / this.fingers.size;
+      let aside = (before.x - e.clientX) / this.cssPerCell() / this.fingers.size;
+      if (this.camera.inTown) {
+        this.way = { x: this.way.x + aside, y: this.way.y + cells };
+        if (!this.axis && Math.hypot(this.way.x, this.way.y) > MOVED) this.axis = Math.abs(this.way.x) > Math.abs(this.way.y) ? 'x' : 'y';
+      } else this.axis = 'y';
+      if (this.axis !== 'x') aside = 0;
+      if (this.axis !== 'y') cells = 0;
       this.camera.pan(cells);
+      this.camera.slide(aside);
       const dt = Math.max(8, now - this.lastMove) / 1000;
       this.camera.velocity = this.camera.velocity * 0.7 + (cells / dt) * 0.3;
+      this.camera.drift = this.camera.inTown ? this.camera.drift * 0.7 + (aside / dt) * 0.3 : 0;
       this.lastMove = now;
       if (this.held !== null) this.held = this.at(e).y;
       return;
@@ -159,6 +172,9 @@ export class Controls {
     this.digging = false;
     this.brush = null;
     this.camera.velocity = 0;
+    this.camera.drift = 0;
+    this.axis = null;
+    this.way = { x: 0, y: 0 };
     this.lastMove = performance.now();
   }
 
@@ -168,7 +184,7 @@ export class Controls {
     if (this.mode === 'touch') this.host.tap(this.target);
     if (this.fingers.size) return;
     // Палец остановился перед отпусканием — инерции нет.
-    if (this.mode === 'pan' && performance.now() - this.lastMove > 80) this.camera.velocity = 0;
+    if (this.mode === 'pan' && performance.now() - this.lastMove > 80) this.camera.velocity = this.camera.drift = 0;
     this.mode = 'idle';
     this.digging = false;
     this.brush = null;
@@ -181,5 +197,6 @@ export class Controls {
     const px = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
     this.camera.velocity = 0;
     this.camera.pan(px / this.cssPerCell());
+    if (this.camera.inTown) this.camera.slide((e.deltaMode === 1 ? e.deltaX * 32 : e.deltaX) / this.cssPerCell());
   }
 }
