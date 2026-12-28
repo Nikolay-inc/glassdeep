@@ -15,18 +15,18 @@ export interface Building {
 }
 
 export const BUILDINGS: readonly Building[] = [
-  { id: 'house', name: 'Дом шахтёра', from: 2, price: { quartz: 6 } },
-  { id: 'canteen', name: 'Столовая', from: 5, price: { quartz: 14 } },
-  { id: 'workshop', name: 'Мастерская', from: 9, price: { quartz: 22 } },
-  { id: 'store', name: 'Лавка', from: 14, price: { quartz: 30 } },
-  { id: 'station', name: 'Вокзал', from: 18, price: { quartz: 30 } },
+  { id: 'house', name: 'Дом шахтёра', from: 2, price: { quartz: 4 } },
+  { id: 'canteen', name: 'Столовая', from: 5, price: { quartz: 10 } },
+  { id: 'workshop', name: 'Мастерская', from: 9, price: { quartz: 18 } },
+  { id: 'store', name: 'Лавка', from: 14, price: { quartz: 28 } },
+  { id: 'station', name: 'Вокзал', from: 18, price: { quartz: 26 } },
   { id: 'forge', name: 'Кузница', from: 23, price: { iron: 14 } },
-  { id: 'watertower', name: 'Водонапорная башня', from: 28, price: { quartz: 10, iron: 22 } },
-  { id: 'bank', name: 'Банк', from: 33, price: { quartz: 16, iron: 28 } },
-  { id: 'school', name: 'Школа', from: 39, price: { quartz: 14, copper: 12 } },
-  { id: 'museum', name: 'Музей', from: 44, price: { iron: 20, copper: 22 } },
-  { id: 'power', name: 'Электростанция', from: 49, price: { iron: 30, copper: 28 } },
-  { id: 'headframe', name: 'Большой копёр', from: 54, price: { iron: 14, copper: 22 } },
+  { id: 'watertower', name: 'Водонапорная башня', from: 28, price: { quartz: 14, iron: 22 } },
+  { id: 'bank', name: 'Банк', from: 33, price: { quartz: 16, iron: 24 } },
+  { id: 'school', name: 'Школа', from: 39, price: { quartz: 14, copper: 10 } },
+  { id: 'museum', name: 'Музей', from: 44, price: { iron: 22, copper: 20 } },
+  { id: 'power', name: 'Электростанция', from: 49, price: { iron: 16, copper: 20 } },
+  { id: 'headframe', name: 'Большой копёр', from: 54, price: { iron: 12, copper: 22 } },
 ];
 
 const place = (id: string): number => BUILDINGS.findIndex((b) => b.id === id);
@@ -39,10 +39,10 @@ export type Lot = 'built' | 'closed' | 'poor' | 'ready';
 export const affords = (stock: Price, price: Price): boolean => Object.entries(price).every(([of, n]) => (stock[of as Material] ?? 0) >= n);
 
 /** Монеты в час у домов, которые их приносят. */
-export const INCOME: Readonly<Record<number, number>> = { [place('house')]: 6, [place('canteen')]: 10, [place('store')]: 16 };
+export const INCOME: Readonly<Record<number, number>> = { [place('house')]: 3, [place('canteen')]: 5, [place('store')]: 8 };
 /** Сколько часов дом копит монеты, пока их не забрали. С банком дольше. */
 const KEEP = 4;
-const KEEP_BANK = 12;
+const KEEP_BANK = 8;
 const BANK = place('bank');
 
 /** Сколько секунд идут в дело: дальше касса дома полна. */
@@ -66,7 +66,7 @@ export const NEXT_TRAIN = 1200;
 /** На сколько участков вперёд смотрит заказ на каждом месте. */
 const AHEAD = [2, 4] as const;
 /** Монет за слиток. */
-const PAY: Price = { quartz: 5, iron: 7, copper: 10, gold: 15 };
+const PAY: Price = { quartz: 4, iron: 5, copper: 7, gold: 10 };
 
 /**
  * Заказ составлен из того, что даст шахта на ближайших участках, поэтому выполнить его можно всегда,
@@ -85,4 +85,11 @@ export function orderFor(berth: number, gains: readonly { of: Material; n: numbe
 
 export const MUSEUM = place('museum');
 /** Монеты за полный набор находок. */
-export const SET_PRIZE = 150;
+export const SET_PRIZE = 100;
+
+/** Инструменты за монеты. from — с какого участка их продают. */
+export const TOOLS = {
+  prop: { name: 'Крепь', from: 9, price: 80 },
+  charge: { name: 'Динамит', from: 19, price: 120 },
+  pick: { name: 'Крепкая кирка', from: 12, price: 100 },
+} as const;

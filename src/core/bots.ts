@@ -1,6 +1,6 @@
 /** Боты: проверяют, что участок проходится, прощает неточную руку и не проходится бездумно. Без Phaser и DOM. */
 
-import { CAVE, ROWS, depositShapes, type Plan, type Point, type Step } from './mine';
+import { CAVE, GAIN, ROWS, depositShapes, type Plan, type Point, type Step } from './mine';
 import { STEPS_PER_SECOND } from './sand';
 import { World } from './world';
 
@@ -67,6 +67,8 @@ export interface Result {
   /** Сколько клеток породы выбито. */
   dug: number;
   why: string;
+  /** Доля грязных бункеров. */
+  dirt: number;
 }
 
 const jitter = (rnd: () => number, by: number) => (): [number, number] => [(rnd() * 2 - 1) * by, (rnd() * 2 - 1) * by];
@@ -132,7 +134,9 @@ export function attempt(plan: Plan, bot: Bot, seed = 1): Result {
   }
   const ok = s.phase === 'melt';
   const why = ok ? '' : s.phase === 'play' ? 'застрял' : s.reason;
-  return { ok, clean: ok && s.gains().every((g) => g.n === 4), dug: s.dug, why };
+  const gains = s.gains();
+  const dirt = gains.filter((g) => g.n < GAIN.clean).length / gains.length;
+  return { ok, clean: ok && !dirt, dug: s.dug, why, dirt };
 }
 
 export const rate = (plan: Plan, bot: Bot, tries: number, seed = 1): number => {

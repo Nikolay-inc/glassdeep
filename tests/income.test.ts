@@ -40,10 +40,10 @@ describe('доход города', () => {
     expect(w.coins).toBeLessThanOrEqual(INCOME[i] * 4);
   });
 
-  it('с банком дома копят двенадцать часов', () => {
+  it('с банком дома копят восемь часов', () => {
     const w = town(33, 'house', 'bank');
     w.pass(HOUR * 30);
-    expect(w.till(at('house')).coins).toBe(INCOME[at('house')] * 12);
+    expect(w.till(at('house')).coins).toBe(INCOME[at('house')] * 8);
   });
 
   it('часы назад не идут, и дома без дохода монет не дают', () => {

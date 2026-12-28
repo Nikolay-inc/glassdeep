@@ -11,6 +11,7 @@
     "gen": "vite-node scripts/gen.ts",
     "finds": "vite-node scripts/finds.ts",
     "verify": "vite-node scripts/verify.ts",
+    "sim-economy": "vite-node scripts/sim-economy.ts",
     "art": "node scripts/art.mjs",
     "art:add": "node scripts/art-add.mjs"
   },

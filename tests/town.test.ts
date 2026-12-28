@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { promise } from '../src/core/mine';
+import { PLANS } from '../src/core/sections';
 import { BUILDINGS, FORGE } from '../src/core/town';
 import { World, replay, type Op } from '../src/core/world';
 import { easy } from './helpers';
@@ -19,9 +21,9 @@ describe('город', () => {
     expect(w.lot(0)).toBe('closed');
     const v = deep(2);
     expect(v.lot(0)).toBe('poor');
-    v.stock = { quartz: 5 };
+    v.stock = { quartz: 3 };
     expect(v.build(0)).toBe(false);
-    v.stock = { quartz: 7 };
+    v.stock = { quartz: 5 };
     expect(v.lot(0)).toBe('ready');
     expect(v.build(0)).toBe(true);
     expect(v.stock.quartz).toBe(1);
@@ -37,7 +39,20 @@ describe('город', () => {
     expect(w.build(tower)).toBe(false);
     w.stock = { quartz: 50, iron: 25 };
     expect(w.build(tower)).toBe(true);
-    expect(w.stock).toEqual({ quartz: 40, iron: 3 });
+    expect(w.stock).toEqual({ quartz: 36, iron: 3 });
+  });
+
+  it('чистой плавки хватает на каждую постройку к её открытию, и остаётся запас', () => {
+    const [got, spent]: Record<string, number>[] = [{}, {}];
+    PLANS.forEach((plan, i) => {
+      // Последняя постройка ждёт и слитков последнего участка.
+      for (const b of BUILDINGS.filter((x) => x.from === i + 1)) {
+        for (const [of, n] of Object.entries(b.price)) spent[of] = (spent[of] ?? 0) + n;
+        for (const [of, n] of Object.entries(spent)) expect(got[of], `${b.name}: ${of}`).toBeGreaterThanOrEqual(n);
+      }
+      for (const { of, n } of promise(plan)) got[of] = (got[of] ?? 0) + n;
+    });
+    for (const [of, n] of Object.entries(spent)) expect(got[of] * 0.92, of).toBeGreaterThanOrEqual(n);
   });
 
   it('стройка попадает в запись и в сохранение', () => {
