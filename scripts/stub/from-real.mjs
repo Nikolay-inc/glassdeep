@@ -86,9 +86,11 @@ await Promise.all(
     }),
   ),
 );
+// Россыпь собираем из настоящих кусков, если владелец их уже прислал: куча и залежь должны быть из одного камня.
+const lumps = (name) => coal.map((_, i) => [`${CUT}/${name}_${i + 1}.png`, `${STUB}/${name}_${i + 1}.png`].find((f) => existsSync(f)));
 await pile('pile_coal', coal, [9, 9, 10], [60, 150], 900);
-await pile('pile_iron', coal.map((_, i) => `${STUB}/lump_iron_${i + 1}.png`), [30, 14, 10], [60, 150], 900);
-await pile('pile_quartz', coal.map((_, i) => `${STUB}/lump_quartz_${i + 1}.png`), [120, 100, 74], [34, 90], 2200);
+await pile('pile_iron', lumps('lump_iron'), [30, 14, 10], [60, 150], 900);
+await pile('pile_quartz', lumps('lump_quartz'), [120, 100, 74], [34, 90], 2200);
 
 const wall = await sharp(`${CUT}/tex_rock.png`).flop().modulate({ saturation: 0.62, brightness: 0.82 }).linear([1.18, 1.18, 1.18], [-14, -15, -15]).png().toBuffer();
 await sharp(wall).toFile(`${STUB}/tex_wall.png`);

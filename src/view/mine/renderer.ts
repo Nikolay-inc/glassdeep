@@ -111,6 +111,10 @@ const GLOSS: Record<string, [number, number, number]> = {
 
 /** Песок мельче угля и руды. */
 const SCALE = [1, 0.62, 1.06, 1, 0.9];
+/** Песок круглый и ровно освещён, его можно крутить как угодно. У остальных свет нарисован слева сверху. */
+const TURN = [1, 3.6, 1, 1, 1];
+/** Тень куска на соседях: у светлого песка мягче, иначе каждый обведён, как монета. */
+const SHADOW = [1, 0.55, 1, 1, 1];
 /** Яркость материала: уголь и железо должны различаться и без цвета. */
 const GAIN = [0.78, 0.85, 1.75, 1.4, 1.1];
 
@@ -376,7 +380,9 @@ export class MineRenderer {
     // Свет на картинке нарисован слева сверху, поэтому далеко не поворачиваем.
     const angle = Math.sin(shade * 2.4 + x * 0.9 + (y % ROWS) * 0.6) * 0.75;
     const kind = (cell >> 5) - 1;
-    this.stamp(pieces, x + 0.5 + ((shade * 7) % 5) * 0.12 - 0.24, y + 0.5 + ((shade * 3) % 5) * 0.1 - 0.2, size * SCALE[kind], angle, kind, (shade * 5) % 6, (0.8 + (shade % 9) * 0.05) * GAIN[kind], shade >= LUMP_SHADE ? 1 : 0.6);
+    // У крупных кусков всего три оттенка, а картинок шесть: вторую тройку выбирает место, крупными клетками, чтобы на ходу не рябило.
+    const picture = shade >= LUMP_SHADE ? (shade - LUMP_SHADE) * 2 + (((x >> 3) * 5 + (y >> 3) * 3 + shade) & 1) : (shade * 5) % 6;
+    this.stamp(pieces, x + 0.5 + ((shade * 7) % 5) * 0.12 - 0.24, y + 0.5 + ((shade * 3) % 5) * 0.1 - 0.2, size * SCALE[kind], angle * TURN[kind], kind, picture, (0.8 + (shade % 9) * 0.05) * GAIN[kind], (shade >= LUMP_SHADE ? 1 : 0.6) * SHADOW[kind]);
   }
 
   stamp(batch: Batch, x: number, y: number, size: number, angle: number, row: number, column: number, bright: number, shadow: number): void {

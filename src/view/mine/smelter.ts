@@ -73,7 +73,7 @@ export class Smelter {
     for (const h of s.hoppers) this.fixed.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0, tint: [0.72, 0.66, 0.6, 1] });
     // Три куска на задней стенке пустого бункера: сразу видно, что сюда сыпать. Материал их засыпает.
     for (const h of s.hoppers) {
-      const tint: Thing['tint'] = h.takes === 'coal' ? [0.26, 0.28, 0.34, 1] : [0.6, 0.6, 0.62, 1];
+      const tint: Thing['tint'] = h.takes === 'coal' ? [0.26, 0.28, 0.34, 1] : h.takes === 'quartz' ? [0.36, 0.35, 0.34, 1] : [0.6, 0.6, 0.62, 1];
       for (const [n, dx, dy, size] of [[2, -8.4, 13, 11], [3, 8.2, 13.4, 11], [1, 0, 19.5, 13]] as const) {
         this.fixed.push({ name: 'shadow', x: h.cx + dx - size * 0.75, y: HOPPER_TOP + dy - size * 0.68, w: size * 1.5, h: size * 1.5 });
         this.fixed.push({ name: `lump_${h.takes}_${n}`, x: h.cx + dx - size / 2, y: HOPPER_TOP + dy - size / 2, w: size, h: size, tint, relief: 0.8, gloss: 0.1 });
@@ -143,12 +143,12 @@ export class Smelter {
     for (const x of [40, 85, 130]) this.lamps.push({ x, y: 254, z: 7, radius: 24 + 22 * f, face: 1, color: [FIRE[0] * f * f * pulse, FIRE[1] * f * f * pulse * 0.85, FIRE[2] * f * f * 0.7] });
     for (const h of s.hoppers) {
       const name = h.takes === 'coal' ? 'firebox' : 'hopper';
-      // Нижний просвет рамы: там темно, материал сквозь опоры не виден.
-      this.front.push({ name: 'dark', x: h.cx - 17, y: HOPPER_TOP + 36.6, w: 34, h: 8.5 });
+      // Нижний просвет рамы: там темно, материал сквозь опоры не виден. У топки опоры глухие.
+      if (name === 'hopper') this.front.push({ name: 'dark', x: h.cx - 17, y: HOPPER_TOP + 36.6, w: 34, h: 8.5 });
       this.front.push({ name, x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0.22, tint: [1.55, 1.5, 1.45, 1] });
       // Латунные риски на обеих щеках показывают, докуда засыпать.
       const y = h.line - 0.7;
-      const half = 17.2;
+      const half = name === 'hopper' ? 17.2 : 20.4;
       // Полный бункер — риски горят. Чужие куски — тускло краснеют, а виновник обвала мигает.
       const lost = s.phase === 'fail' || s.phase === 'fall';
       const guilty = lost && (s.reason === 'spoiled' ? h.bad > h.need * SPOILED : s.reason === 'short' && !h.full);

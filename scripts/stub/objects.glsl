@@ -228,8 +228,22 @@ Mat look(vec3 p,int m){
   else if(m==24){r.c=mix(vec3(.82,.54,.11),vec3(.50,.28,.05),smoothstep(.4,.75,a));r.gloss=1.3;r.power=34.;}
   else if(m==CLOTH+30)r.c=vec3(.23,.165,.100)*(.6+.8*b);
   return r;}
-// Небо: закат слева, облака, горы в дымке, сосновый лес.
-float ridge(float x,float f,float s){float a=.5,v=0.,w=0.;for(int i=0;i<6;i++){v+=a*(1.-abs(2.*n3(vec3(x*f,s+float(i)*3.7,2.))-1.));w+=a;a*=.52;f*=2.07;}return v/w;}
+// Небо Донбасса: закат слева, облака, терриконы в дымке, степь, лесополосы и тополя.
+// Террикон: конус с чуть скруглённой вершиной. Левый склон положе — по нему когда-то поднимали породу. x — вершина, y — её высота, z — крутизна.
+float tip(vec2 q,vec3 c){float d=q.x-c.x;d=d<0.?d*.86:d*1.06;return c.y-(sqrt(d*d+.00022)-.0148)*c.z;}
+vec3 spoil(vec3 col,vec2 q,vec3 c,float seed,float foot,float haze,vec3 mist){
+  float rough=(f3(vec3(q*vec2(26.,26.),seed),4)-.5)*.013;float top=tip(q,c)+rough;if(q.y>top||q.y<foot-.05)return col;
+  float down=c.y-q.y+.004;float a=(q.x-c.x)*c.z/down;a+=(f3(vec3(q*9.,seed+2.),4)-.5)*.22*smoothstep(0.,.12,down);
+  // Промоины расходятся от вершины веером, книзу их больше. Поверх — зерно осыпи.
+  float g=f3(vec3(a*2.6+seed,down*3.4,seed),5),g2=f3(vec3(a*8.+seed,down*9.,seed+4.),5),grit=f3(vec3(q*230.,seed),4);float cut=smoothstep(.34,.62,g*.6+g2*.4);
+  float light=clamp(.43-.70*a+(g2-.5)*1.25+(cut-.5)*.45+(grit-.5)*.55,0.,1.)*exp(-q.x*.55);
+  float burnt=smoothstep(.42,.60,f3(vec3(a*1.7+seed,down*7.,seed),5)*.6+f3(vec3(q*vec2(6.,9.)+seed,seed),5)*.4);
+  vec3 shale=mix(vec3(.030,.028,.033),vec3(.105,.038,.022),burnt);
+  vec3 lit=mix(vec3(.185,.125,.095),vec3(.40,.155,.075),burnt);
+  vec3 r=mix(shale*(.55+.6*cut),lit*(.6+.5*cut),light*light*1.15)*(.80+.40*grit);
+  // Внизу старые склоны зарастают.
+  float green=smoothstep(.17,.02,q.y-foot+.10*(g2-.5))*smoothstep(.40,.56,f3(vec3(q*70.,seed),3)+.06);r=mix(r,vec3(.030,.034,.024)+vec3(.09,.05,.02)*light,green*.75);
+  return mix(r,mist,clamp(haze+.40*smoothstep(.16,-.02,q.y-foot),0.,1.));}
 vec3 heaven(vec2 q){
   float t=clamp((q.y-.50)/1.0,0.,1.);
   vec3 c=mix(vec3(.60,.27,.085),vec3(.30,.22,.18),smoothstep(0.,.20,t));c=mix(c,vec3(.070,.085,.125),smoothstep(.10,.55,t));c=mix(c,vec3(.018,.026,.052),smoothstep(.45,1.,t));
@@ -239,15 +253,18 @@ vec3 heaven(vec2 q){
   float cov=smoothstep(.50,.70,n)*smoothstep(.0,.12,t);float lit=clamp((n-m)*4.5+.30,0.,1.)*exp(-d*.85);
   c=mix(c,mix(vec3(.040,.045,.062),vec3(1.05,.47,.16),lit)*(1.-.55*t),cov*.88);
   vec3 mist=vec3(.34,.21,.13)*exp(-q.x*1.1)+vec3(.060,.075,.100);
-  for(int i=0;i<4;i++){float z=float(i);float top=.70-.075*z+(.20-.025*z)*(ridge(q.x+z*3.1,2.1+z*.8,z*11.)-.55)*1.6;
-    if(q.y>top)continue;float u=top-q.y;vec3 p3=vec3(q.x*(5.+z*2.),q.y*(6.+z*2.),z*5.);float e=(f3(p3+vec3(u*3.,0,0),6)-f3(p3+vec3(-.10+u*3.,.07,0),6))*6.;
-    float light=clamp(.28+e,0.,1.)*exp(-q.x*.8);vec3 rock=mix(vec3(.020,.026,.040),vec3(.46,.23,.11),light);
-    float snow=smoothstep(.10,.0,u+.10*(f3(p3*2.,3)-.4))*step(z,1.5);rock=mix(rock,mix(vec3(.10,.12,.17),vec3(.85,.50,.30),light),snow*.75);
-    c=mix(rock,mist*mix(1.,.62,z/3.),(.60-.12*z)*smoothstep(-.02,.22,u)+(.32-.10*z));}
-  for(int i=0;i<4;i++){float z=float(i);float g=.36-.075*z+.06*(n3(vec3(q.x*3.+z*7.,z,3.))-.5);float s=.022+.007*z;float dark=0.;
-    for(int j=-2;j<=2;j++){float id=floor(q.x/s)+float(j);float r=r1(ivec3(int(id)+400,i,7)),x=(id+.5+.7*(r1(ivec3(int(id)+400,i,8))-.5))*s;float H=s*(2.6+2.6*r);float v=(q.y-g)/H;
-      if(v<1.&&v>-1.){float a=max(v,0.);float hw=H*.20*(1.-a)*(.62+.38*(1.-fract(a*8.+r)))+.0006;hw*=.85+.3*n3(vec3(q*900.,1.));dark=max(dark,smoothstep(.0012,-.0004,abs(q.x-x)-hw));}}
-    if(q.y<g)dark=1.;vec3 haze=mist*vec3(.42,.46,.55);vec3 tree=mix(vec3(.010,.015,.015),haze,.62-.19*z);c=mix(c,tree,dark);c=mix(c,haze,.26*smoothstep(g+.03,g-.05,q.y)*(1.-.22*z));}
+  // Дальние отвалы почти растворились, ближние — тёмные и рыжие от перегоревшей породы.
+  c=spoil(c,q,vec3(.47,.575,.62),2.,.40,.70,mist);c=spoil(c,q,vec3(.56,.625,.72),5.,.40,.62,mist);c=spoil(c,q,vec3(.985,.60,.66),8.,.40,.62,mist);
+  c=spoil(c,q,vec3(.335,.655,.74),11.,.37,.42,mist);c=spoil(c,q,vec3(.055,.72,.74),14.,.36,.26,mist);
+  c=spoil(c,q,vec3(.93,.71,.70),21.,.34,.24,mist);c=spoil(c,q,vec3(.66,.825,.80),17.,.31,.07,mist);
+  // Степь и лесополосы: круглые кроны, над ними редкие тополя.
+  for(int i=0;i<4;i++){float z=float(i);float g=.385-.070*z+.030*(n3(vec3(q.x*2.2+z*7.,z,3.))-.5);float s=.015+.009*z;float dark=0.;
+    for(int j=-3;j<=3;j++){float id=floor(q.x/s)+float(j);ivec2 k2=ivec2(int(id)+400,i);float r=r1(ivec3(k2,7)),x=(id+.5+.8*(r1(ivec3(k2,8))-.5))*s;float leaf=.75+.5*n3(vec3(q*(620.-90.*z),z));
+      float gap=step(.30,n3(vec3(id*s*7.+z*5.,z,1.)));
+      float poplar=step(.84,r1(ivec3(k2,9)));vec2 half2=poplar>.5?vec2(.0052+.0024*z,.031+.0125*z)*(.8+.4*r):vec2(s*.80,s*(.62+.55*r));
+      vec2 e=(q-vec2(x,g+half2.y*(poplar>.5?.92:.45)))/half2;if(poplar>.5)e.x*=1.+.55*max(e.y,0.);dark=max(dark,gap*smoothstep(1.06,.94,length(e)/leaf));}
+    if(q.y<g)dark=1.;vec3 haze=mist*vec3(.46,.44,.47);vec3 grass=mix(vec3(.018,.015,.012),haze,.62-.18*z);
+    float edge=smoothstep(.0,.02,g-q.y);grass*=mix(1.,.80+.5*f3(vec3(q*vec2(40.,190.),z),4),edge);c=mix(c,grass,dark);c=mix(c,haze,.24*smoothstep(g+.03,g-.05,q.y)*(1.-.22*z));}
   return c;}
 void main(){
   if(K==50){vec2 q=(gl_FragCoord.xy+S)/R.x;O=vec4(sqrt(clamp(heaven(q)*1.15,0.,1.)),1.);return;}

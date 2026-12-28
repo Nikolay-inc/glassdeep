@@ -276,7 +276,9 @@ uniform float gloss;
 uniform vec4 heat;
 void main(){
   vec4 c=texture2D(sheet,uv,-.4);float under=texture2D(sheet,uv,3.4).a;
-  float dark=smoothstep(.05,.75,under)*.62*k.w;
+  // Тень гаснет до края своей ячейки листа, иначе вокруг круглого куска виден квадрат.
+  vec2 e=fract(uv*8.)*2.-1.;
+  float dark=smoothstep(.05,.75,under)*smoothstep(1.,.74,length(e))*.62*k.w;
   if(max(c.a,dark)<.03)discard;
   vec3 a=c.rgb/max(c.a,.02);a*=a*k.z;
   vec4 m=texture2D(sheetN,uv,1.);vec2 t=(m.rg*2.-1.)*.95;

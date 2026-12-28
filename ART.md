@@ -56,7 +56,7 @@ Clay earth wall texture: reddish brown compact soil with small stones, thin root
 Brown rock wall texture: rough layered brown stone with cracks and chipped edges, slightly damp. Realistic 3D game material, flat front view, even light, low contrast, no big details, fills the whole image, seamless edges, no text.
 ```
 
-- [ ] **tex_wall** · `texture` · 1:1 · задняя стена ходов
+- [x] **tex_wall** · `texture` · 1:1 · задняя стена ходов
 
 ```text
 Mined tunnel wall texture: dark grey-brown rock with pickaxe marks and small chips, dusty. Realistic 3D game material, flat front view, even light, low contrast, no big details, fills the whole image, seamless edges, no text.
@@ -68,13 +68,13 @@ Mined tunnel wall texture: dark grey-brown rock with pickaxe marks and small chi
 Coal lumps, six separate pieces: jet black, sharp glossy facets, different shapes. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **lumps_iron** · `white` · 3:2 · куски железной руды · нарезать: lump_iron_1..6
+- [x] **lumps_iron** · `white` · 3:2 · куски железной руды · нарезать: lump_iron_1..6
 
 ```text
 Iron ore lumps, six separate pieces: heavy rusty red-brown stone with dark metallic grey veins, different shapes. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **lumps_quartz** · `white` · 3:2 · куски кварцевого песка · нарезать: lump_quartz_1..6
+- [x] **lumps_quartz** · `white` · 3:2 · куски кварцевого песка · нарезать: lump_quartz_1..6
 
 ```text
 Quartz sandstone lumps, six separate pieces: pale cream crumbly stone with sparkling grains, different rounded shapes. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
@@ -104,7 +104,7 @@ Quartz sand pile texture: pale cream coarse sand with small sparkling crystals, 
 Iron ore hopper: big riveted rusty iron bin, very wide open top, walls narrow toward a small bottom, thick frame. The whole front is cut away, and the inside is one flat pure bright green color. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **firebox** · `green` · 1:1 · топка для угля, внутри зелёное
+- [x] **firebox** · `green` · 1:1 · топка для угля, внутри зелёное
 
 ```text
 Coal firebox hopper: heavy black cast iron bin with brass bolts, very wide open top, walls narrow toward the bottom, thick frame. The whole front is cut away, and the inside is one flat pure bright green color. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
@@ -148,10 +148,10 @@ Granite boulders, six separate pieces: hard grey rock with cracks and mica spark
 
 ## Волна 2. Поверхность и панель (пункт 1.9)
 
-- [ ] **sky** · `full` · 2:3 · небо и горы
+- [ ] **sky** · `full` · 2:3 · небо и терриконы Донбасса, вертикальная
 
 ```text
-Mountain dusk sky background: deep blue to orange horizon, first stars, dark layered mountains and pine forest in the lower third, light mist. Realistic cinematic 3D game art. Empty, calm, no buildings, no people, no moon, no text
+Vertical dusk background of the Donbas steppe: huge cone-shaped coal mine spoil tips, bare steep slopes of dark grey and burnt red shale with rain gullies, the biggest peak in the middle of the image. Dark flat steppe with low tree belts and a few poplars in the lower third, light mist. Deep blue to orange sky with first stars. Realistic cinematic 3D game art. Empty, calm, no mountains, no snow, no pine trees, no buildings, no people, no text
 ```
 
 - [ ] **headframe** · `white` · 2:3 · старый копёр
@@ -320,10 +320,10 @@ Old coal power station: dark brick hall, three tall chimneys, pipes, round tanks
 Huge steel mine headframe tower: riveted girders, two giant cable wheels on top, lamps, small engine house at the base. Realistic detailed 3D game asset. Strict side view, whole building visible, all windows are flat plain pale cyan, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **props** · `white` · 3:2 · мелочи города · нарезать: prop_lamp, prop_barrels, prop_logs, prop_fence, prop_pine, prop_pinetall
+- [ ] **props** · `white` · 3:2 · мелочи города · нарезать: prop_lamp, prop_barrels, prop_logs, prop_fence, prop_bush, prop_poplar
 
 ```text
-Mining town props, six separate objects: 1 iron street lamp, 2 barrels and crates, 3 pile of logs, 4 wooden fence piece, 5 small pine tree, 6 tall pine tree. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
+Mining town props, six separate objects: 1 iron street lamp, 2 barrels and crates, 3 pile of logs, 4 wooden fence piece, 5 round acacia bush, 6 tall narrow poplar tree. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
 ```
 
 - [ ] **train** · `white` · 3:2 · поезд для заказов
