@@ -188,8 +188,20 @@ varying vec2 p;
 void main(){p=a;vec2 c=(a-V.xy)/V.zw*2.-1.;gl_Position=vec4(c.x,-c.y,0.,1.);}`;
 export const BLOCK_VERTEX = QUAD;
 
+/** Раскалённый кусок: сам багровый, в щелях и по краям горит. */
+const GLOWING = `
+vec3 ember(float t){
+  vec3 c=mix(vec3(.16,.012,.0),vec3(1.,.20,.015),smoothstep(.0,.4,t));
+  c=mix(c,vec3(1.,.62,.10),smoothstep(.35,.75,t));return mix(c,vec3(1.,.95,.66),smoothstep(.78,1.1,t));
+}
+vec3 glowing(vec3 col,float hot,float high,vec2 at){
+  float beat=.88+.12*sin(time*4.3+at.x*.37+at.y*.23);
+  float t=hot*beat*(.14+1.05*pow(1.-high,1.7));
+  return mix(col,col*.38+ember(t)*(.35+.9*t),smoothstep(.02,.35,hot));
+}`;
+
 /** Россыпь одного материала. Рисуется только по блокам, где он есть. */
-export const PILE = `${HEAD}${SPACE}${LIT}
+export const PILE = `${HEAD}${SPACE}${LIT}${GLOWING}
 varying vec2 p;
 uniform sampler2D cells;
 uniform sampler2D pile;uniform sampler2D pileN;
@@ -222,7 +234,7 @@ void main(){
   float spark=step(1.-gloss.z,h)*pow(max(0.,dot(normalize(l.d),normalize(vec3(hash(g+7.)-.5,hash(g+3.)-.5,.55)))),30.)*smoothstep(.42,.08,length(fract(p*2.6)-.5));
   col+=spark*(l.e*2.2+ambient*.6);
   float hot=heat.x*smoothstep(heat.y,heat.z,p.y+(n4.b-.5)*9.);
-  col=mix(col,vec3(1.,.26,.04)*(.35+1.2*(1.-n4.b)),hot*(.55+.45*sin(time*5.+p.x*.7+p.y*.4)*.25));
+  col=glowing(col,hot,n4.b,p);
   gl_FragColor=vec4(sqrt(clamp(col,0.,1.)),smoothstep(.5,.62,m));
 }`;
 
@@ -232,7 +244,7 @@ attribute vec2 a;attribute vec2 uv0;attribute vec4 spin;
 uniform vec4 V;
 varying vec2 uv;varying vec4 k;varying float py;
 void main(){uv=uv0;k=spin;py=a.y;vec2 c=(a-V.xy)/V.zw*2.-1.;gl_Position=vec4(c.x,-c.y,0.,1.);}`;
-export const PIECE = `${HEAD}${LIT}
+export const PIECE = `${HEAD}${LIT}${GLOWING}
 varying vec2 uv;varying vec4 k;varying float py;
 uniform sampler2D sheet;uniform sampler2D sheetN;
 uniform float gloss;
@@ -247,15 +259,8 @@ void main(){
   vec3 n=normalize(vec3(t.x*k.x-t.y*k.y,t.x*k.y+t.y*k.x,.8));
   Lit l=litAt(gl_FragCoord.xy/Z);
   vec3 col=shade(a,n,l,l.e,1.6,gloss*(.35+m.b),22.);
-  col=mix(col,vec3(1.,.27,.04)*(.3+1.3*(1.-m.b)),heat.x*smoothstep(heat.y,heat.z,py)*.85);
+  col=glowing(col,heat.x*smoothstep(heat.y,heat.z,py+(k.x-.8)*20.),m.b*c.a,uv*90.+py);
   gl_FragColor=vec4(sqrt(clamp(col,0.,1.))*c.a,c.a+(1.-c.a)*dark);
-}`;
-
-/** Цвет раскалённого металла: 0 — холодный, 1 — белый. */
-const EMBER = `
-vec3 ember(float t){
-  vec3 c=mix(vec3(.16,.012,.0),vec3(1.,.20,.015),smoothstep(.0,.4,t));
-  c=mix(c,vec3(1.,.62,.10),smoothstep(.35,.75,t));return mix(c,vec3(1.,.95,.66),smoothstep(.78,1.1,t));
 }`;
 
 /** Предмет: бункер, печь, лампа, вагонетка. Освещается тем же светом. */
@@ -264,7 +269,7 @@ attribute vec2 a;
 uniform vec4 V;uniform vec4 box;uniform vec4 part;
 varying vec2 uv;varying vec2 p;
 void main(){p=box.xy+a*box.zw;uv=part.xy+a*part.zw;vec2 c=(p-V.xy)/V.zw*2.-1.;gl_Position=vec4(c.x,-c.y,0.,1.);}`;
-export const THING = `${HEAD}${SPACE}${LIT}${EMBER}
+export const THING = `${HEAD}${SPACE}${LIT}${GLOWING}
 varying vec2 uv;varying vec2 p;
 uniform sampler2D tex;uniform sampler2D texN;
 uniform vec4 tint;
@@ -319,7 +324,7 @@ void main(){
 }`;
 
 /** Расплав: струя, лужа в форме, стекающий жёлоб. Текучая рябь, ярче к середине. */
-export const METAL = `${HEAD}${EMBER}
+export const METAL = `${HEAD}${GLOWING}
 varying vec2 uv;varying vec2 p;
 uniform sampler2D wallN;
 uniform vec4 flow;
@@ -332,7 +337,9 @@ void main(){
   vec2 k=abs(p-box.xy-box.zw*.5)-box.zw*.5+1.1;
   float pool=smoothstep(.25,-.25,length(max(k,0.))-1.1);
   float body=mix(1.-smoothstep(.70+.2*n,.86+.14*n,x),pool,flow.z);
-  float t=flow.w*(1.12-.5*x*x*(1.-flow.z)-.5*n*(1.-.4*flow.w));
+  float slag=smoothstep(.42,.72,n);
+  float edge=mix(x*x,1.-smoothstep(0.,1.6,-max(k.x,k.y)+1.1),flow.z);
+  float t=flow.w*(1.05-.42*edge-.55*slag);
   vec3 c=ember(t);
   gl_FragColor=vec4(sqrt(c)*body,body);
 }`;
@@ -379,6 +386,8 @@ void main(){
   c=mix(vec3(m),c,1.10);c=mix(c*vec3(.96,.99,1.06),c*vec3(1.05,1.,.93),smoothstep(.0,.22,m));
   vec2 e=(uv-.5)*vec2(1.,1.08);float v=smoothstep(.34,.86,length(e));
   c*=1.-air.w*v;
-  c=sqrt(max(c,0.));
+  c=sqrt(clamp(c,0.,1.));
+  // Кривая контраста: глубокие тени и живые блики, как на образцах.
+  c=mix(c,c*c*(3.-2.*c),.42);
   gl_FragColor=vec4(c+(hash(gl_FragCoord.xy+fract(time)*91.)-.5)*.018,1.);
 }`;

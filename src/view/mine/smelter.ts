@@ -78,7 +78,7 @@ export class Smelter {
     const f = this.fire;
     const pulse = 1 + 0.07 * Math.sin(time * 7.3) + 0.05 * Math.sin(time * 12.9);
     this.front.push({ name: 'furnace', x: 3, y: 236.5, w: 164, h: 33.2, relief: 0.6, tint: [1.6, 1.45, 1.38, 1], gloss: 0.2, glow: f * f * 2.6 * pulse });
-    for (const x of [40, 85, 130]) this.lamps.push({ x, y: 254, z: 7, radius: 26 + 34 * f, face: 1, color: [FIRE[0] * f * f * pulse, FIRE[1] * f * f * pulse, FIRE[2] * f * f] });
+    for (const x of [40, 85, 130]) this.lamps.push({ x, y: 254, z: 7, radius: 24 + 22 * f, face: 1, color: [FIRE[0] * f * f * pulse, FIRE[1] * f * f * pulse * 0.85, FIRE[2] * f * f * 0.7] });
     for (const h of s.hoppers) {
       const name = h.takes === 'coal' ? 'firebox' : 'hopper';
       // Нижний просвет рамы: там темно, материал сквозь опоры не виден.
@@ -108,15 +108,15 @@ export class Smelter {
     const away = done && this.after > 2.6 ? 1 - ease((this.after - 2.6) / 1.4) : roll;
 
     this.front.push({ name: 'rails', x: -2, y: 266.5, w: 120, h: 8 }, { name: 'rails', x: 100, y: 266.5, w: 120, h: 8 });
-    this.front.push({ name: 'spout', ...SPOUT, relief: 0.7, gloss: 0.2 });
-    this.front.push({ name: 'mould', ...MOULD, relief: 0.7, gloss: 0.2 });
+    this.front.push({ name: 'spout', ...SPOUT, relief: 0.6, gloss: 0.2, tint: [0.75, 0.66, 0.6, 1] });
+    this.front.push({ name: 'mould', ...MOULD, relief: 0.6, gloss: 0.2, tint: [0.75, 0.66, 0.6, 1] });
     const mid = SPOUT.x + SPOUT.w / 2;
     if (pour > 0.01) {
       const top = SPOUT.y + 5.2;
       const bottom = MOULD.y + 3.4;
       const reach = ease(part(t, MELT.pour - 30, MELT.pour + 30));
-      this.metal.push({ x: mid - 3.6, y: top, w: 7.2, h: (bottom - top) * reach, flow: [0.35, 0.9, 0, 0.55 + 0.6 * pour] });
-      this.lamps.unshift({ x: mid, y: 256, z: 8, radius: 78, face: 1, color: [2.1 * pour, 1.0 * pour, 0.24 * pour] });
+      this.metal.push({ x: mid - 3.6, y: top, w: 7.2, h: (bottom - top) * reach, flow: [0.35, 0.9, 0, 0.5 + 0.52 * pour] });
+      this.lamps.unshift({ x: mid, y: 256, z: 8, radius: 58, face: 1, color: [2.5 * pour, 1.05 * pour, 0.22 * pour] });
       for (let i = 0; i < 3; i++) if (Math.random() < pour * 0.75) fx.spark(mid + Math.random() * 6 - 3, bottom, 46);
     }
     if (level > 0.02 && hop < 1) {
@@ -138,11 +138,11 @@ export class Smelter {
       const k = load > 0 ? load : hop;
       const x = from[0] + (to[0] - from[0]) * k;
       const y = from[1] + (to[1] - from[1]) * k - Math.sin(k * Math.PI) * (load > 0 ? 4 : 12);
-      const heat = done ? 0.72 * Math.exp(-this.after * 0.45) : 1.05 - 0.33 * cool;
+      const heat = done ? 0.62 * Math.exp(-this.after * 0.45) : 0.86 - 0.24 * cool;
       this.front.push({ name: 'ingot_iron', x, y: y + jolt, w: 14, h: 5.6, heat, relief: 0.8 });
       this.lamps.unshift({ x: x + 7, y, z: 8, radius: 42, face: 1, color: [1.3 * heat, 0.52 * heat, 0.12 * heat] });
     }
-    this.front.push({ name: 'minecart', x: cx, y: CART.y + jolt, w: CART.w, h: CART.h, relief: 0.7, gloss: 0.2 });
+    this.front.push({ name: 'minecart', x: cx, y: CART.y + jolt, w: CART.w, h: CART.h, relief: 0.6, gloss: 0.2, tint: [0.8, 0.68, 0.6, 1] });
     this.front.push({ name: 'dark', x: LIFT.x + LIFT.w / 2 - 0.25, y: -120, w: 0.5, h: lift + 122 });
     this.front.push({ name: 'lift', x: LIFT.x, y: lift, w: LIFT.w, h: LIFT.h, relief: 0.8, tint: [1.3, 1.25, 1.2, 1] });
   }
