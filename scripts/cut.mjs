@@ -135,7 +135,7 @@ const low = (rgb, i) => Math.min(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
 const high = (rgb, i) => Math.max(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
 
 /** Прозрачность предмета на белом или чёрном фоне. Мягкая серая тень под ним уходит вместе с фоном. */
-export function alphaOf({ w, h, rgb }, { black = false, t = 236, shadow = true } = {}) {
+export function alphaOf({ w, h, rgb }, { black = false, t = 236, shadow = true, smoke = false } = {}) {
   const n = w * h;
   const plain = new Uint8Array(n);
   for (let i = 0; i < n; i++) plain[i] = black ? +(high(rgb, i) < t) : +(low(rgb, i) > t && high(rgb, i) - low(rgb, i) < 14);
@@ -172,6 +172,9 @@ export function alphaOf({ w, h, rgb }, { black = false, t = 236, shadow = true }
     for (let i = 0; i < n; i++) if (back[i]) joined[wide.label[i]] = 1;
     joined[0] = 0;
     for (let i = from; i < n; i++) if (joined[wide.label[i]]) back[i] = 1;
+    // Дым над трубами такой же: серый, без деталей. Свой дым игра рисует сама.
+    const roof = smoke ? Math.floor(top + (bottom - top) * 0.3) * w : 0;
+    for (let i = 0; i < roof; i++) if (joined[wide.label[i]]) back[i] = 1;
   }
 
   const front = new Uint8Array(n);
@@ -448,7 +451,8 @@ export async function cut(file, type, name, parts = []) {
     return [{ name, data: await png(t.rgb, t.w, t.h, 3).png().toBuffer() }];
   }
   const black = type === 'black';
-  let alpha = alphaOf(pic, black ? { black, t: 26 } : {});
+  const house = name.startsWith('b_');
+  let alpha = alphaOf(pic, black ? { black, t: 26 } : { smoke: house });
   if (type === 'green') {
     alpha = holes(pic, alpha);
     const c = cavity(pic, alpha);
@@ -462,7 +466,8 @@ export async function cut(file, type, name, parts = []) {
   }
   if (type !== 'white' && !black) throw new Error(`Неизвестный тип «${type}»`);
   // У домов и людей белое внутри — краска и рубашки, а не дыры.
-  const house = name.startsWith('b_');
+  // Просветы крыльца — чистый белый фон без оттенка, краска и рубашки до него не дотягивают.
+  if (house) alpha = holes(pic, alpha, { min: 60, white: 247, tint: 7 });
   if (!house && !/^(foreman|guests)$/.test(name)) {
     // У машин и вышек просветы мелкие и с тенью: ищем их строже. У россыпи камней белые блики — часть камня.
     const machine = !parts.length && !black;

@@ -165,8 +165,8 @@ export class Smelter {
       this.front.push({ name: 'badge', x: h.cx - 5, y: 229.2, w: 10, h: 10, gloss: 0.9 });
       this.front.push({ name: `lump_${h.takes}_1`, x: h.cx - 3, y: 231.2, w: 6, h: 6, tint: [1.7, 1.7, 1.7, 1], gloss: 0.5 });
     }
-    for (const x of this.posts) this.front.push({ name: 'lantern', x: x - 3.7, y: 188, w: 7.4, h: 13.4, gloss: 0.7, glow: 1.6 });
-    for (const [x, y] of [[SHAFT - 4, this.wall.right], [5, this.wall.left]] as const) this.front.push({ name: 'lantern', x: x - 3, y, w: 6, h: 10.8, gloss: 0.7, glow: 1.6 });
+    for (const x of this.posts) this.front.push({ name: 'lantern', x: x - 3.2, y: 186.4, w: 6.4, h: 17, tint: [1.2, 1.15, 1.1, 1], gloss: 0.7, glow: 3 });
+    for (const [x, y] of [[SHAFT - 4, this.wall.right], [5, this.wall.left]] as const) this.front.push({ name: 'lantern', x: x - 2.5, y: y - 1.4, w: 4.9, h: 13, tint: [1.2, 1.15, 1.1, 1], gloss: 0.7, glow: 3 });
   }
 
   private casting(t: number, melting: boolean, done: boolean, time: number, fx: Fx, lift: Lift): void {

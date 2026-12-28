@@ -36,7 +36,7 @@
 
 ## Каких картинок не хватает
 
-Из волны 1: `pile_coal`, `pile_iron`, `pile_quartz`, `mould`, `lantern`, `support`. Из волны 2 — всё, кроме `sky` и `headframe`, в том числе `b_smelter`, `b_house`, `foreman`, `ui`, `icons_1`. Вместо них стоят временные замены, полный список печатает `npm run art`.
+Из волны 1: `pile_coal`, `pile_iron`, `pile_quartz`, `mould`, `support`. Из волны 2 — всё, кроме `sky`, `headframe`, `b_smelter`, `b_house`, `foreman`, в том числе `ui`, `icons_1`. Вместо них стоят временные замены, полный список печатает `npm run art`.
 
 ## Решения
 

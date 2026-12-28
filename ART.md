@@ -128,7 +128,7 @@ Empty mine cart: rusty riveted iron tub on four spoked wheels, worn wooden edge.
 Casting mould for a metal ingot: low heavy iron tray with an empty rectangular hollow, scorched edges. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **lantern** · `white` · 1:1 · лампа на стену
+- [x] **lantern** · `white` · 1:1 · лампа на стену
 
 ```text
 Old miner oil lantern hanging on a short iron hook, brass and glass, lit with a small warm flame. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
@@ -160,19 +160,19 @@ Vertical dusk background of the Donbas steppe: huge cone-shaped coal mine spoil 
 Old wooden mine headframe tower: thick timber legs, iron braces, one big spoked cable wheel on top, open inside. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **b_smelter** · `white` · 1:1 · плавильня в городе
+- [x] **b_smelter** · `white` · 1:1 · плавильня в городе
 
 ```text
 Small brick smelter building with two tall sooty chimneys, iron roof, big closed iron door. Realistic detailed 3D game asset. Strict side view, whole building visible, all windows are flat plain pale cyan, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **b_house** · `white` · 1:1 · дом шахтёра
+- [x] **b_house** · `white` · 1:1 · дом шахтёра
 
 ```text
 Small wooden miner house: weathered planks, patched metal roof, stone chimney, porch with a lantern. Realistic detailed 3D game asset. Strict side view, whole building visible, all windows are flat plain pale cyan, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **foreman** · `white` · 2:3 · бригадир
+- [x] **foreman** · `white` · 2:3 · бригадир
 
 ```text
 Mine foreman character, full body: sturdy friendly man with a short grey beard, helmet with a headlamp, suspenders, rolled sleeves, leather gloves, one hand waving. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
