@@ -21,11 +21,12 @@ export class Panel {
   private readonly ride: HTMLButtonElement;
   private readonly rideName = document.createElement('span');
   private readonly store = el('div', 'stock');
+  private sells = false;
   private stamp = '';
   private shown = '';
   private left = '';
 
-  constructor(private readonly art: Art, onCollapse: () => void, onMap: () => void, onGear: () => void) {
+  constructor(private readonly art: Art, onCollapse: () => void, onMap: () => void, onGear: () => void, onShop: () => void) {
     const depth = el('div', 'mine-depth', ...this.icon('ic_depth'), this.depth);
     depth.setAttribute('role', 'status');
     depth.setAttribute('aria-label', t('ui_depth'));
@@ -66,6 +67,10 @@ export class Panel {
     this.pick.setAttribute('aria-label', t('ui_pick'));
     this.pick.setAttribute('aria-valuemin', '0');
     this.pick.setAttribute('aria-valuemax', '100');
+
+    // Тап по запасам открывает лавку. Без магазина это просто табличка.
+    this.store.addEventListener('click', () => this.sells && onShop());
+    this.store.addEventListener('keydown', (e) => this.sells && e.key === 'Enter' && onShop());
 
     const gear = el('button', 'gear');
     gear.type = 'button';
@@ -156,9 +161,18 @@ export class Panel {
         const image = this.art.image(icon)?.cloneNode() as HTMLImageElement | undefined;
         if (image) image.className = 'icon';
         row.append(...(image ? [image] : []), String(n));
+        if (this.sells && icon === 'ic_coin') row.classList.add('plus');
         return row;
       }),
     );
+  }
+
+  /** Открыта ли лавка: у монет появляется плюс. */
+  shop(open: boolean): void {
+    this.sells = open;
+    this.store.classList.toggle('sells', open);
+    if (open) for (const [k, v] of [['role', 'button'], ['tabindex', '0'], ['aria-label', t('shop')]]) this.store.setAttribute(k, v);
+    this.stamp = '';
   }
 
   /** Догрузились картинки: запасы собираем заново, уже со значками. */

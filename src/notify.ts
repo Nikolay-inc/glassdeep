@@ -1,7 +1,7 @@
 /** Напоминания в приложении: ставятся, когда игру свернули, и снимаются, когда вернулись. В браузере их нет. */
 
 import type { World } from './core/world';
-import { disk } from './disk';
+import { NOTE, disk } from './disk';
 import { t, tk } from './i18n';
 import { planNotes } from './notes';
 import { isNative } from './platform';
@@ -9,7 +9,6 @@ import { change, settings } from './settings';
 import { today } from './storage';
 
 const IDS = [101, 102, 103];
-const LAST = 'glassdeep.note';
 /** Когда сработает поставленное. */
 let planned: number[] = [];
 let away = false;
@@ -46,7 +45,7 @@ export async function scheduleNotes(world: World, now = Date.now()): Promise<voi
   if (!isNative()) return;
   away = true;
   if (!settings.notify) return;
-  const list = planNotes(world, now, Number(disk.read(LAST)) || 0);
+  const list = planNotes(world, now, Number(disk.read(NOTE)) || 0);
   planned = list.map((n) => n.at);
   await inTurn(async () => {
     if (!away) return;
@@ -61,7 +60,7 @@ export async function clearNotes(now = Date.now()): Promise<void> {
   if (!isNative()) return;
   away = false;
   // Сегодня уже напоминали — до завтра молчим.
-  if (planned.some((at) => at <= now && today(at) === today(now))) disk.write(LAST, String(today(now)));
+  if (planned.some((at) => at <= now && today(at) === today(now))) disk.write(NOTE, String(today(now)));
   planned = [];
   await inTurn(async () => {
     if (!away) await drop();

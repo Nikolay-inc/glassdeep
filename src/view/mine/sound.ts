@@ -51,12 +51,13 @@ export class Sound {
   private heard: Heard = { flow: [], rumble: 0, roar: 0, metres: 0, town: 0, night: 0, lift: 0 };
   /** Что игрок оставил включённым. */
   private on = { effects: true, music: true };
+  private held = false;
 
   constructor() {
     // На iPhone жестом считается конец касания, поэтому слушаем и его.
     for (const e of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.addEventListener(e, () => this.wake(), { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => {
-      if (this.c instanceof AudioContext) void (document.hidden ? this.c.suspend() : this.c.resume());
+      if (this.c instanceof AudioContext) void (document.hidden || this.held ? this.c.suspend() : this.c.resume());
     });
     // Звонок или Siri на iPhone отбирают звук насовсем: старый контекст молчит. Новый соберётся при первом касании.
     window.addEventListener('audio-reset', () => {
@@ -70,7 +71,7 @@ export class Sound {
 
   private wake(): void {
     if (this.c) {
-      if (this.c instanceof AudioContext && this.c.state === 'suspended' && !document.hidden) void this.c.resume();
+      if (this.c instanceof AudioContext && this.c.state === 'suspended' && !document.hidden && !this.held) void this.c.resume();
       return;
     }
     if (window.AudioContext) this.start(new AudioContext());
@@ -107,6 +108,12 @@ export class Sound {
     };
     this.music = new Music(c, limit, hall);
     this.mix(this.on.effects, this.on.music);
+  }
+
+  /** Поверх игры идёт реклама: звук замирает. */
+  hold(on: boolean): void {
+    this.held = on;
+    if (this.c instanceof AudioContext) void (on ? this.c.suspend() : this.c.resume());
   }
 
   /** Включить и выключить звуки и музыку. */

@@ -26,6 +26,9 @@
             </intent-filter>
         </activity>
 
+        <!-- AdMob: без этого ID приложение падает при запуске. Пока он тестовый от Google. Блоки рекламы — src/money/config.ts. -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

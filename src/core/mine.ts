@@ -358,6 +358,13 @@ export class MineSection {
     return Math.max(0, 1 - this.dug / this.pick);
   }
 
+  /** Кирка снова целая. */
+  mend(): boolean {
+    if (this.phase !== 'play' || this.won || !this.dug) return false;
+    this.dug = 0;
+    return true;
+  }
+
   tick(): void {
     this.t++;
     if (this.devices.length && this.phase !== 'fall') this.work();

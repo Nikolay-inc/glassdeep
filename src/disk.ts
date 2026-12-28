@@ -23,6 +23,10 @@ export interface Disk {
 
 export const WORLD = 'glassdeep.world';
 export const SETTINGS = 'glassdeep.settings';
+/** Показанная реклама и право «Без рекламы». */
+export const MONEY = 'glassdeep.money';
+/** День последнего напоминания. */
+export const NOTE = 'glassdeep.note';
 
 const browser: Disk = {
   read(key) {
@@ -51,7 +55,7 @@ const browser: Disk = {
 };
 
 /** Мир весит сотни килобайт, поэтому несколько сохранений подряд сливаются в одну запись. */
-export async function prefsDisk(prefs: Prefs, keys: readonly string[] = [WORLD, SETTINGS], delay = 2000): Promise<Disk> {
+export async function prefsDisk(prefs: Prefs, keys: readonly string[] = [WORLD, SETTINGS, MONEY, NOTE], delay = 2000): Promise<Disk> {
   const memory = new Map<string, string>();
   for (const key of keys) {
     const { value } = await prefs.get({ key });

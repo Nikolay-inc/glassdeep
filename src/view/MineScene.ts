@@ -5,6 +5,8 @@ import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sa
 import { METRES, type World } from '../core/world';
 import { DRIFT_PRIZE, type Loot } from '../core/rewards';
 import { t, tk } from '../i18n';
+import { Ads } from '../money/ads';
+import { Store } from '../money/store';
 import { onSettings } from '../settings';
 import { since, today } from '../storage';
 import type { Art, Pictures } from './art';
@@ -19,12 +21,14 @@ import { buzz, vibration } from './mine/haptic';
 import { CABIN, Lift } from './mine/lift';
 import { MineMap } from './mine/map';
 import { Museum } from './mine/museum';
+import { Offers } from './mine/offers';
 import { Options } from './mine/options';
 import { Panel } from './mine/panel';
 import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
 import { MineRenderer, type Frame, type Lamp, type Thing } from './mine/renderer';
 import { LIGHTS } from './mine/shaders';
 import { INGOT, LOADED, Smelter, drawn, haul } from './mine/smelter';
+import { Shop } from './mine/shop';
 import { Sound } from './mine/sound';
 import { strataNear } from './mine/strata';
 import { Switches } from './mine/switches';
@@ -54,6 +58,8 @@ export interface Start {
   save: (cy: number) => void;
   /** Вкладку спрятали: мир уже сохранён. */
   onAway?: () => void;
+  /** Игрок стоит без дела в шахте: можно показать системные окна. Зовём раз в секунду. */
+  onCalm?: () => void;
   version: string;
 }
 
@@ -68,7 +74,9 @@ export class MineScene extends Phaser.Scene {
   private museum!: Museum;
   private board!: Board;
   private options!: Options;
+  private shop!: Shop;
   private chest!: Chest;
+  private offers!: Offers;
   tools!: Tools;
   /** Чёрный занавес на входе в штрек дня и выходе из него. */
   private readonly veil = document.createElement('div');
@@ -92,6 +100,8 @@ export class MineScene extends Phaser.Scene {
   private late: Pictures | null = null;
   /** Видеокарта потеряла картинки, они грузятся заново. */
   private dark = false;
+  /** Что взлетит, если слитки удвоят роликом. */
+  private doubled: { icon: string; n: number }[] = [];
   /** Слиток готов: сколько секунд прошло и с какого участка. */
   private leaving: { section: number; t: number; sent: boolean } | null = null;
   private show: { steps: readonly Step[]; step: number; at: number; rest: number; y0: number } | null = null;
@@ -153,7 +163,7 @@ export class MineScene extends Phaser.Scene {
       aim: (x, y, finger) => this.tools.move(x, y, finger),
       place: () => this.tools.place(),
     });
-    this.hud = new Panel(art, () => this.collapse(), () => this.ride(), () => this.options.show());
+    this.hud = new Panel(art, () => this.collapse(), () => this.ride(), () => this.options.show(), () => this.shop.show());
     this.tags = new Tags(world, art, {
       build: (i) => this.build(i),
       collect: (i, x, y) => this.earn(world.collect(i), x, y),
@@ -175,7 +185,13 @@ export class MineScene extends Phaser.Scene {
     this.museum = new Museum(world, art, (set, y) => this.earn(world.claim(set), 0.5, y), covered);
     this.map = new MineMap(this.mapHost(), covered);
     this.board = new Board(world, art, { gain: (loot, y) => this.reap(loot, y), drift: () => this.drift(true), toggled: covered });
+    this.shop = new Shop(art, covered);
+    // Оплаченное приходит от магазина в любой момент, а не только из лавки.
+    if (!this.start.lab) Store.open(world, (loot) => this.reap(loot, 0.9));
+    Store.onChange(() => this.hud.shop(Store.available()));
+    this.hud.shop(Store.available());
     this.options = new Options(world, {
+      shop: () => this.shop.show(),
       toggled: covered,
       restart: () => {
         this.save(true);
@@ -202,6 +218,20 @@ export class MineScene extends Phaser.Scene {
         this.save(true);
       },
       say: (line) => this.guide.say(line, 4),
+    });
+    this.offers = new Offers(world, {
+      given: (place, y) => {
+        this.audio.coins();
+        buzz('prize');
+        if (place === 'twice') this.hud.gain(this.doubled, 0.5, y);
+        if (place === 'mend') this.guide.say(t('say_mended'), 3);
+        this.save(true);
+      },
+    });
+    // Под рекламой мир стоит, а звук молчит.
+    Ads.onShow((on) => {
+      this.controls.cancel();
+      this.audio.hold(on);
     });
     this.veil.id = 'veil';
     document.getElementById('game')!.append(this.veil);
@@ -331,14 +361,15 @@ export class MineScene extends Phaser.Scene {
 
   /** Награда с доски: монеты и инструменты взлетают с того места, где их взяли. */
   private reap(loot: Loot, y: number): void {
-    this.audio.coins();
+    if (loot.coins || loot.tools) this.audio.coins();
     this.hud.gain(items(loot), 0.5, y);
     this.save(true);
   }
 
   /** Правая кнопка панели: закрывает то, что открыто, выводит из штрека дня или показывает всю шахту. */
   private ride(): void {
-    if (this.options.shown) this.options.close();
+    if (this.shop.shown) this.shop.close();
+    else if (this.options.shown) this.options.close();
     else if (this.museum.shown) this.museum.close();
     else if (this.board.shown) this.board.close();
     else if (this.world.drift) this.drift(false);
@@ -349,14 +380,14 @@ export class MineScene extends Phaser.Scene {
   back(): boolean {
     const { account } = this.options;
     if (account.shown) account.close();
-    else if (this.options.shown || this.museum.shown || this.board.shown || this.map.shown) this.ride();
+    else if (this.shop.shown || this.options.shown || this.museum.shown || this.board.shown || this.map.shown) this.ride();
     else return false;
     return true;
   }
 
   /** Открыто окно поверх шахты: подсказки и таблички ждут. */
   private get covered(): boolean {
-    return this.map.shown || this.museum.shown || this.board.shown || this.options.shown || this.options.account.shown;
+    return this.map.shown || this.museum.shown || this.board.shown || this.options.shown || this.options.account.shown || this.shop.shown;
   }
 
   /** Войти в штрек дня или выйти из него. Участок меняется, пока экран закрыт. */
@@ -470,7 +501,7 @@ export class MineScene extends Phaser.Scene {
     const seen = [Math.floor((view.top - WAKE) / ROWS), Math.floor((view.top + view.rows + WAKE) / ROWS)].map((i) => Math.max(0, Math.min(world.current, i)));
     world.setAwake(seen[0], seen[1]);
 
-    this.debt = Math.min(this.debt + dt * STEPS_PER_SECOND, MAX_STEPS);
+    this.debt = Ads.busy ? 0 : Math.min(this.debt + dt * STEPS_PER_SECOND, MAX_STEPS);
     const t0 = performance.now();
     for (; this.debt >= 1; this.debt--) world.tick();
     this.counters.sim += performance.now() - t0;
@@ -496,6 +527,7 @@ export class MineScene extends Phaser.Scene {
     fx.weather = view.top < GROUND ? this.town.sky(view.left, view.top, GROUND, now / 1000) : null;
     this.hud.update(world.drift ? t('ui_drift') : world.metres, world.here.pickLeft);
     this.tools.update();
+    this.offers.update(dt, { free: !this.covered && !this.chest.shown && !world.drift && !this.start.lab, inTown: view.inTown });
     // Сундук ждёт, пока камера не доедет: он награда за спуск.
     if (!this.leaving && !view.flying && !view.inTown && !world.drift && !this.start.lab) this.chest.offer();
     const inTown = view.inTown && !this.covered;
@@ -577,6 +609,7 @@ export class MineScene extends Phaser.Scene {
     } else if (this.world.current > l.section) {
       this.view.goTo(this.view.frame(this.world.current), 1.8);
       this.resetLamp();
+      void Ads.deeper(l.section + 1);
     } else this.view.goTo(this.view.town, 2.6);
   }
 
@@ -644,6 +677,10 @@ export class MineScene extends Phaser.Scene {
       this.leaving = e.first ? { section: e.section, t: 0, sent: false } : null;
       if (e.first) {
         this.audio.ingot();
+        if (!this.world.drift) {
+          this.doubled = haul(s);
+          this.offers.won();
+        }
         const { left, top } = this.view;
         // Слитки из штрека дня забирает контора и платит монетами.
         this.hud.gain(this.world.drift ? [{ icon: 'ic_coin', n: DRIFT_PRIZE }] : haul(s), (112 - left) / W, (y0 + 232 - top) / W);
@@ -751,6 +788,8 @@ export class MineScene extends Phaser.Scene {
     const c = this.counters;
     c.frames++;
     if (now - c.since < 1000) return;
+    const { view, world } = this;
+    if (!this.controls.brush && !this.covered && !this.chest.shown && !view.flying && !view.inTown && !this.leaving && world.here.phase === 'play') this.start.onCalm?.();
     const span = now - c.since;
     if (span < 2000) Object.assign(this.times, { frame: span / c.frames, sim: c.sim / c.frames, draw: c.draw / c.frames });
     const box = document.getElementById('perf')!;

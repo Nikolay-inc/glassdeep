@@ -7,6 +7,8 @@ import { Account } from '../../cloud/account';
 import { LANGS, t, type Lang } from '../../i18n';
 import { askNotify, refusal } from '../../notify';
 import { isNative } from '../../platform';
+import { canChoose, choose } from '../../money/admob';
+import { Store } from '../../money/store';
 import { change, settings } from '../../settings';
 import { AccountWindow } from './account';
 import { button, make } from './dom';
@@ -21,6 +23,7 @@ const nameOf = (l: Lang): string => {
 
 export interface OptionsHost {
   toggled(shown: boolean): void;
+  shop(): void;
   /** Язык сменился: мир сохранить и начать страницу заново. */
   restart(): void;
   version: string;
@@ -65,7 +68,14 @@ export class Options {
   }
 
   private fill(): void {
-    this.box.replaceChildren(this.mine(), this.switches(), this.profile(), make('p', 'version', this.host.version));
+    const shop = Store.available() ? [this.case(t('shop'), button('go', () => this.leave(), t('shop_open')))] : [];
+    this.box.replaceChildren(this.mine(), ...shop, this.switches(), this.profile(), make('p', 'version', this.host.version));
+  }
+
+  /** Из настроек в лавку. */
+  private leave(): void {
+    this.close();
+    this.host.shop();
   }
 
   /** Чего добился мир. */
@@ -105,6 +115,7 @@ export class Options {
       ...(buzz ? [this.toggle('vibration', t('set_vibration'))] : []),
       ...(isNative() ? [this.toggle('notify', t('set_notify')), make('p', 'dim refusal')] : []),
       this.languages(),
+      ...(canChoose() ? [button('go quiet', () => void choose(), t('ad_choice'))] : []),
     );
   }
 

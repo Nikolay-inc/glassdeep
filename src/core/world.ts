@@ -1,6 +1,7 @@
 /** Непрерывный мир: участки один под другим, сон, запись ввода, сохранение. Длина не ограничена. */
 
 import { SETS } from './finds';
+import { GOODS } from './goods';
 import type { Material } from './materials';
 import { GAIN, MineSection, ROWS, promise, type MineEvent, type Plan, type SavedSection } from './mine';
 import { BRUSH, STEPS_PER_SECOND } from './sand';
@@ -28,6 +29,10 @@ export type Op =
   | [step: number, op: 'gift']
   | [step: number, op: 'reward', task: number]
   | [step: number, op: 'enter']
+  | [step: number, op: 'mend']
+  | [step: number, op: 'twice']
+  | [step: number, op: 'rush']
+  | [step: number, op: 'paid', good: number, tx: string]
   | [step: number, op: 'leave']
   | [step: number, op: 'awake', from: number, to: number];
 
@@ -55,6 +60,7 @@ export interface SavedWorld {
   tasks?: Task[];
   drifted?: number;
   drift?: SavedSection;
+  paid?: [good: number, tx: string][];
   /** Только открытые участки: остальные такие же, как в файлах. */
   sections: SavedSection[];
 }
@@ -96,6 +102,10 @@ export class World {
   drifted = 0;
   /** Участок дня, если игрок сейчас в нём. Он стоит на месте текущего, а тот спит. */
   drift: MineSection | null = null;
+  /** Выданные покупки: товар и номер операции в магазине. По номеру видно, что одно и то же не выдаётся дважды. */
+  paid: [good: number, tx: string][] = [];
+  /** Слитки только что пройденного участка: их можно удвоить один раз. */
+  fresh: ReturnType<MineSection['gains']> = [];
   events: MineEvent[] = [];
   /** Если задан, сюда пишется весь ввод. */
   record: Op[] | null = null;
@@ -310,6 +320,46 @@ export class World {
     return true;
   }
 
+  /** Починить кирку на текущем участке. */
+  mend(): boolean {
+    if (!this.here.mend()) return false;
+    this.record?.push([this.step, 'mend']);
+    return true;
+  }
+
+  /** Удвоить слитки последней плавки. В счёт заказов вторая половина не идёт: поезд ждёт выплавленного. */
+  twice(): ReturnType<MineSection['gains']> {
+    const { fresh } = this;
+    if (!fresh.length) return [];
+    this.record?.push([this.step, 'twice']);
+    for (const { of, n } of fresh) this.stock[of] = (this.stock[of] ?? 0) + n;
+    this.fresh = [];
+    return fresh;
+  }
+
+  /** Сколько монет не хватает кассам до полных. */
+  get slack(): number {
+    return this.built.reduce((n, i) => n + (INCOME[i] ? Math.floor((keeps(this.built) * INCOME[i]) / 3600) - this.till(i).coins : 0), 0);
+  }
+
+  /** Наполнить кассы всех домов. */
+  rush(): boolean {
+    if (!this.slack) return false;
+    this.record?.push([this.step, 'rush']);
+    for (const i of this.built) if (INCOME[i]) this.since[i] = this.clock - keeps(this.built);
+    return true;
+  }
+
+  /** Выдать оплаченное. Эту операцию уже выдавали или товара больше нет — null. */
+  buy(good: number, tx: string): Loot | null {
+    const g = GOODS[good];
+    if (!g || !tx || this.paid.some(([, t]) => t === tx)) return null;
+    this.record?.push([this.step, 'paid', good, tx]);
+    this.paid.push([good, tx]);
+    this.take(g.loot);
+    return g.loot;
+  }
+
   private take({ coins = 0, tools = {} }: Loot): void {
     this.coins += coins;
     for (const [t, n] of Object.entries(tools) as [Tool, number][]) this.tools[t] = (this.tools[t] ?? 0) + n;
@@ -440,7 +490,7 @@ export class World {
     if (e.type === 'find' && !this.finds.includes(e.of)) this.finds.push(e.of);
     if (e.type !== 'done' || !e.first) return;
     this.work('mine');
-    const gains = this.made[e.section].gains();
+    const gains = (this.fresh = this.made[e.section].gains());
     if (gains.every(({ n }) => n === GAIN.clean)) this.work('clean');
     for (const { of, n } of gains) {
       this.stock[of] = (this.stock[of] ?? 0) + n;
@@ -475,6 +525,7 @@ export class World {
     if (this.coins || this.away || this.berths.length) for (const c of JSON.stringify([this.coins, this.away, this.since, this.berths, this.sent, this.claimed])) mix(c.charCodeAt(0));
     // Сундук всегда кладёт инструмент, поэтому отдельно спрашивать про него не нужно.
     if (this.day || Object.keys(this.tools).length) for (const c of JSON.stringify([this.tools, this.chests, this.day, this.gifts, this.gifted, this.tasks, this.drifted, !!this.drift])) mix(c.charCodeAt(0));
+    for (const c of this.paid.join()) mix(c.charCodeAt(0));
     return (h >>> 0).toString(16).padStart(8, '0');
   }
 
@@ -500,6 +551,7 @@ export class World {
       gifted: this.gifted,
       tasks: structuredClone(this.tasks),
       drifted: this.drifted,
+      ...(this.paid.length ? { paid: this.paid.map(([g, tx]) => [g, tx] as [number, string]) } : {}),
       ...(this.drift ? { drift: this.drift.save() } : {}),
       sections: Array.from({ length: this.current + 1 }, (_, i) => this.kept[i] ?? this.own(i)!.save()),
     };
@@ -540,6 +592,7 @@ export class World {
     w.gifted = !!d.gifted;
     w.tasks = structuredClone(d.tasks ?? []);
     w.drifted = d.drifted ?? 0;
+    w.paid = (d.paid ?? []).map(([g, tx]) => [g, tx]);
     w.made.length = 0;
     w.kept.splice(0, w.kept.length, ...d.sections);
     w.current = d.sections.length - 1;
@@ -578,6 +631,10 @@ export function replay(ops: readonly Op[], until: number, world = new World()): 
       else if (o[1] === 'reward') world.reward(o[2]);
       else if (o[1] === 'enter') world.enter();
       else if (o[1] === 'leave') world.leave();
+      else if (o[1] === 'mend') world.mend();
+      else if (o[1] === 'twice') world.twice();
+      else if (o[1] === 'rush') world.rush();
+      else if (o[1] === 'paid') world.buy(o[2], o[3]);
       else world.setAwake(o[2], o[3]);
     }
     if (world.step < until) world.tick();

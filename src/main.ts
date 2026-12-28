@@ -12,6 +12,10 @@ import { isLang, loadLang, setLocale, systemLang } from './i18n';
 import { watchApp } from './lifecycle';
 import { loadSettings } from './settings';
 import { clearWorld, loadWorld, saveWorld } from './storage';
+import { startAds } from './money/admob';
+import { Ads } from './money/ads';
+import { startStore } from './money/revenuecat';
+import { RULES } from './money/rules';
 import { loadArt } from './view/art';
 import { MineScene } from './view/MineScene';
 
@@ -61,10 +65,11 @@ async function begin(): Promise<void> {
   const save = (cy: number): void => {
     if (!guest && saveWorld(world, cy, seen)) Account.touch();
   };
-  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, seen, save, version: `Glassdeep ${__VERSION__}`, onAway: () => void Account.flush() });
+  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, seen, save, version: `Glassdeep ${__VERSION__}`, onAway: () => void Account.flush(), onCalm: () => void (!guest && world.current + 1 >= RULES.ask && startAds()) });
+  window.addEventListener('pointerdown', () => Ads.touched(), { capture: true, passive: true });
   const game = new Phaser.Game(config(scene));
   watchApp(scene, world);
-  if (!guest) void Account.init().catch(() => undefined);
+  if (!guest) void Account.init().catch(() => undefined).then(startStore);
   if (lab || perf || world.record) Object.assign(window, { glassdeep: { world, scene, game } });
 }
 

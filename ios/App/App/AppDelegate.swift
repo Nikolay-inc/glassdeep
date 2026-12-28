@@ -1,5 +1,6 @@
 import AVFAudio
 import Capacitor
+import GoogleMobileAds
 import UIKit
 import WebKit
 
@@ -103,6 +104,8 @@ final class GameAudio: NSObject, WKScriptMessageHandlerWithReply {
     private weak var web: WKWebView?
 
     func start() {
+        // Рекламный SDK иначе сам меняет категорию на время ролика и не всегда возвращает её.
+        MobileAds.shared.audioVideoManager.isAudioSessionApplicationManaged = true
         activate()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(activate), name: UIApplication.didBecomeActiveNotification, object: nil)

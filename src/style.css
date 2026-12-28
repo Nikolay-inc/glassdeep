@@ -506,6 +506,7 @@ body {
 /* Музей: дощатая стена, на ней четыре витрины с лампой сверху. */
 #museum,
 #board,
+#shop,
 #options {
   position: absolute;
   inset: 0;
@@ -523,6 +524,7 @@ body {
 
 #museum[hidden],
 #board[hidden],
+#shop[hidden],
 #options[hidden] {
   display: none;
 }
@@ -728,6 +730,73 @@ body {
   min-height: 12cqw;
   margin: 2cqw auto 0.6cqw;
   font-size: 5cqw;
+}
+
+/* Лавка: что внутри набора слева, цена справа. */
+#shop .offer {
+  display: grid;
+  grid-template-columns: 1fr 26cqw;
+  align-items: center;
+  gap: 2.4cqw;
+  margin-top: 1cqw;
+}
+
+#shop .inside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1cqw 3cqw;
+  font-size: 4.4cqw;
+  font-weight: 900;
+}
+
+#shop .inside span {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+}
+
+#shop .icon {
+  width: auto;
+  height: 7.6cqw;
+  object-fit: contain;
+  filter: drop-shadow(0 0.5cqw 0.5cqw #000c);
+}
+
+#shop .noads {
+  font-size: 3.7cqw;
+  line-height: 1.15;
+  color: #ffd98c;
+}
+
+#shop .bags {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2cqw;
+  margin-top: 1.4cqw;
+}
+
+#shop .bag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1cqw;
+  font-size: 5.4cqw;
+  font-weight: 900;
+}
+
+#shop .bag .icon {
+  height: 11cqw;
+}
+
+#shop .pay {
+  width: 100%;
+  min-height: 11cqw;
+  font-size: 4.4cqw;
+}
+
+#shop .pay:disabled {
+  opacity: 0.5;
 }
 
 /* Настройки и аккаунт. */
@@ -1096,6 +1165,76 @@ header + .row {
 
 #tools .tool.armed {
   animation: ready 1s ease-in-out infinite;
+}
+
+/* Плюс у монет: тап по запасам открывает лавку. */
+#stock.sells {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#mine-bar #stock .plus::after {
+  display: grid;
+  place-items: center;
+  width: 5cqw;
+  height: 5cqw;
+  margin-left: 0.6cqw;
+  border-radius: 50%;
+  background: linear-gradient(#ffd98c, #d9973a);
+  color: #3a2208;
+  font-size: 4.6cqw;
+  line-height: 1;
+  text-shadow: none;
+  content: '+';
+}
+
+/* Ролик за награду: одна кнопка над панелью. */
+#offer {
+  position: absolute;
+  bottom: calc(22cqw + var(--bottom));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  width: max-content;
+  max-width: 88cqw;
+  padding: 2.4cqw 4.4cqw 2.4cqw 3.4cqw;
+  border: 0.7cqw solid #ffc864;
+  border-radius: 3cqw;
+  background: linear-gradient(#8a5a1c, #5b3710);
+  box-shadow: 0 1cqw 2cqw #000c, inset 0 0.4cqw 0.4cqw #ffffff2e;
+  color: inherit;
+  font: 900 4.3cqw/1.1 Nunito, system-ui, sans-serif;
+  text-shadow: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transform: translateX(-50%);
+  animation: offer 0.35s ease-out;
+}
+
+/* Кадр плёнки с треугольником: понятно без слов, что за кнопкой ролик. */
+#offer::before {
+  flex: none;
+  width: 8cqw;
+  height: 6cqw;
+  border-radius: 1.2cqw;
+  background: #ffe3a0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 0, 36% 24%, 36% 76%, 72% 50%, 36% 24%);
+  content: '';
+}
+
+#offer:active {
+  filter: brightness(0.85);
+}
+
+#offer[hidden],
+#mine-hud.mapped #offer {
+  display: none;
+}
+
+@keyframes offer {
+  from { opacity: 0; transform: translate(-50%, 3cqw); }
 }
 
 /* Сундук за каждые 225 метров. */
