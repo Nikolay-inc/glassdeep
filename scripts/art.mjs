@@ -1,200 +1,171 @@
 // npm run art: art-src/cut/*.png → public/art/*.webp и список src/view/art.json, по которому игра их находит.
 //
-//   npm run art                  — пересобрать все картинки
-//   npm run art -- --temporary   — подключить и временные (art-src/temporary.json), чтобы примерить место под новые
+// Правило одно: файл есть — он используется. Пока картинки от владельца нет, берётся временная замена
+// с тем же именем из art-src/stub/, а если нет и её, предмет не рисуется.
 //
 // Размер на экране берётся из art-src/screen.json, картинка уменьшается до него с запасом ×2 и никогда не растягивается.
-// Файлы *.win.png (стёкла окон) и *.shape.png (силуэт сосуда) — маски, они сохраняются без потерь.
+// К картинке с рельефом добавляется <имя>.n.webp: серая лента из карт «наклон по X, наклон по Y, высота» одна под другой.
+// В сером виде WebP хранит их без потери цветности, а игра собирает обратно в одну текстуру.
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
+import { artList } from './art-list.mjs';
+import { blur, regions } from './cut.mjs';
 
-const SRC = 'art-src/cut';
-const OUT = 'public/art';
-const LIST = 'src/view/art.json';
 const PX_PER_CELL = 6;
 const DENSITY = 2;
-/** Сторона плитки породы. Степень двойки нужна видеокарте, чтобы плитка повторялась и не рябила вдали. */
-const TILE = 1024;
+/** Сторона плитки. Степень двойки нужна видеокарте, чтобы плитка повторялась и не рябила вдали. */
+const TILE = { tex: 1024, pile: 512 };
 
-const withTemporary = process.argv.includes('--temporary');
-const screen = JSON.parse(readFileSync('art-src/screen.json', 'utf8'));
-const temporary = JSON.parse(readFileSync('art-src/temporary.json', 'utf8')).files;
-const print = (data) => createHash('sha256').update(data).digest('hex').slice(0, 16);
+const print = (data) => createHash('sha256').update(data).digest('hex').slice(0, 8);
+const pngs = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)) : []);
 
-function rule(name) {
-  const { sizes } = screen;
+function rule(sizes, name) {
   if (sizes[name]) return sizes[name];
-  const key = Object.keys(sizes).find((k) => k.endsWith('*') && name.startsWith(k.slice(0, -1)));
+  const key = Object.keys(sizes).filter((k) => k.endsWith('*') && name.startsWith(k.slice(0, -1))).sort((a, b) => b.length - a.length)[0];
   if (!key) throw new Error(`Нет размера для ${name}: добавь его в art-src/screen.json`);
   return sizes[key];
 }
 
-/** Размер в клетках и в точках готового файла. */
-function fit(name, w, h) {
-  const r = rule(name);
-  const cells = r.w ? [r.w, (r.w * h) / w] : [(r.h * w) / h, r.h];
-  const k = Math.min(1, (cells[0] * PX_PER_CELL * DENSITY) / w);
-  return { cells: cells.map((v) => Math.round(v * 100) / 100), w: Math.round(w * k), h: Math.round(h * k) };
-}
-
-/** Плитка: увеличиваем с запасом за края, иначе на стыке появился бы шов. */
-async function tile(file, w, h) {
+/** Плитка нужного размера. Увеличиваем с запасом за края, иначе на стыке появился бы шов. */
+async function tile(file, side) {
+  const { width: w, height: h } = await sharp(file).metadata();
   const pad = 32;
   const wide = await sharp(file).removeAlpha().extend({ top: pad, bottom: pad, left: pad, right: pad, extendWith: 'repeat' }).png().toBuffer();
-  const fw = Math.round(((w + pad * 2) * TILE) / w);
-  const fh = Math.round(((h + pad * 2) * TILE) / h);
+  const fw = Math.round(((w + pad * 2) * side) / w);
+  const fh = Math.round(((h + pad * 2) * side) / h);
   const big = await sharp(wide).resize(fw, fh, { fit: 'fill', kernel: 'cubic' }).png().toBuffer();
-  return sharp(big).extract({ left: Math.round((fw - TILE) / 2), top: Math.round((fh - TILE) / 2), width: TILE, height: TILE });
-}
-
-/** Связные области, где test истинно: для каждой — сколько точек, рамка и номера точек. */
-function areas(w, h, test) {
-  const seen = new Uint8Array(w * h);
-  const queue = new Int32Array(w * h);
-  const found = [];
-  for (let start = 0; start < w * h; start++) {
-    if (seen[start] || !test(start)) continue;
-    let end = 1;
-    const box = [w, h, 0, 0];
-    const add = (j) => {
-      if (seen[j] || !test(j)) return;
-      seen[j] = 1;
-      queue[end++] = j;
-    };
-    queue[0] = start;
-    seen[start] = 1;
-    for (let n = 0; n < end; n++) {
-      const i = queue[n];
-      const x = i % w;
-      const y = (i - x) / w;
-      if (x < box[0]) box[0] = x;
-      if (y < box[1]) box[1] = y;
-      if (x > box[2]) box[2] = x;
-      if (y > box[3]) box[3] = y;
-      if (x > 0) add(i - 1);
-      if (x < w - 1) add(i + 1);
-      if (y > 0) add(i - w);
-      if (y < h - 1) add(i + w);
-    }
-    found.push({ box, points: queue.slice(0, end) });
-  }
-  return found;
-}
-
-/** Убирает белый пол со съёмки: он яркий и без цвета, а мебель, камень и латунь — с оттенком. */
-async function withoutFloor(name, file) {
-  const from = screen.floor[name];
-  if (!from) return sharp(file);
-  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width: w, height: h } = info;
-  const white = (i, spread, light) => {
-    const [r, g, b] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
-    return Math.max(r, g, b) - Math.min(r, g, b) < spread && Math.min(r, g, b) > light;
-  };
-  const start = Math.floor(from * h) * w;
-  const gone = new Uint8Array(w * h);
-  for (const { points } of areas(w, h, (i) => i >= start && data[i * 4 + 3] > 0 && white(i, 13, 176))) {
-    if (points.length > 25) for (const i of points) gone[i] = 1;
-  }
-  // Светлая кайма в две точки вокруг убранного — смесь пола с краем предмета.
-  for (let pass = 0; pass < 2; pass++) {
-    const edge = [];
-    for (let i = start; i < w * h; i++) {
-      if (!gone[i] && white(i, 34, 150) && (gone[i - 1] || gone[i + 1] || gone[i - w] || gone[i + w])) edge.push(i);
-    }
-    for (const i of edge) gone[i] = 1;
-  }
-  for (let i = start; i < w * h; i++) if (gone[i]) data[i * 4 + 3] = 0;
-  return sharp(data, { raw: { width: w, height: h, channels: 4 } });
+  return sharp(big).extract({ left: Math.round((fw - side) / 2), top: Math.round((fh - side) / 2), width: side, height: side }).png().toBuffer();
 }
 
 /**
- * Маска окон вырезана по цвету и местами рваная: на бликах дыры, у мастерской не хватает верха стекла.
- * Достраиваем каждое окно вверх и в стороны по голубому стеклу картинки, но не ниже маски: там стоят вазы.
+ * Рельеф по картинке: тёмные щели глубже, светлые грани выше. Складываем мелкие, средние и крупные формы.
+ * У вырезанного предмета добавляем округлость: к краю поверхность уходит назад.
  */
-async function windowMask(name, art) {
-  const { data: m, info } = await sharp(join(SRC, `${name}.win.png`)).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+async function relief(image, power, wrap) {
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
-  const rgb = await sharp(art).ensureAlpha().raw().toBuffer();
-  const glass = (i) => rgb[i * 4 + 2] - rgb[i * 4] > 8 && rgb[i * 4 + 1] > 130 && rgb[i * 4 + 3] > 200;
-  const mask = new Uint8Array(w * h);
-  for (const { box, points } of areas(w, h, (i) => m[i] > 127)) {
-    const [x0, , x1, y1] = box;
-    const near = (i) => i % w >= x0 - 4 && i % w <= x1 + 4 && i < (y1 + 1) * w;
-    for (const i of points) mask[i] = 1;
-    for (const grown of areas(w, h, (i) => mask[i] === 1 || (near(i) && glass(i)))) {
-      if (grown.points.includes(points[0])) for (const i of grown.points) mask[i] = 1;
+  // Для плитки считаем с полями, продолженными с другой стороны: тогда и рельеф без швов.
+  const m = wrap ? 48 : 0;
+  const [W, H] = [w + m * 2, h + m * 2];
+  const light = new Float32Array(W * H);
+  const solid = new Float32Array(W * H);
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (data[i * 4 + 3] < 128) continue;
+    sum += 0.3 * data[i * 4] + 0.59 * data[i * 4 + 1] + 0.11 * data[i * 4 + 2];
+    count++;
+  }
+  const mean = sum / Math.max(1, count);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (((y - m + h) % h) * w + ((x - m + w) % w)) * 4;
+      const a = data[i + 3] / 255;
+      light[y * W + x] = ((0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) * a + mean * (1 - a)) / 255;
+      solid[y * W + x] = a;
     }
   }
-  // Дыра — область без стекла, которая не касается края картинки.
-  for (const { box: b, points } of areas(w, h, (i) => !mask[i])) {
-    if (b[0] > 0 && b[1] > 0 && b[2] < w - 1 && b[3] < h - 1) for (const i of points) mask[i] = 1;
+  const unit = Math.max(w, h) / 512;
+  const [fine, middle, broad, wide] = [0.8, 2.4, 7, 20].map((s) => blur(light, W, H, Math.max(0.6, s * unit)));
+  const round = wrap ? null : blur(solid, W, H, Math.max(1, Math.min(w, h) * 0.07));
+  const height = light.map((_, i) => (fine[i] - middle[i]) * 0.5 + (middle[i] - broad[i]) * 1.5 + (broad[i] - wide[i]) * 2.4 + (round ? Math.min(1, round[i]) * 0.55 : 0));
+  const slope = 38 * power * unit ** -0.15;
+  const strip = Buffer.alloc(w * h * 3);
+  let [min, max] = [Infinity, -Infinity];
+  for (const v of height) {
+    if (v < min) min = v;
+    if (v > max) max = v;
   }
-  const soft = await sharp(Buffer.from(mask.map((v) => v * 255)), { raw: { width: w, height: h, channels: 1 } }).blur(2.2).linear(2.6, -204).raw().toBuffer({ resolveWithObject: true });
-  const one = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) one[i] = soft.data[i * soft.info.channels];
-
-  const boxes = areas(w, h, (i) => one[i] > 127).filter((a) => a.points.length > 60).map((a) => a.box);
-  for (const [fx0, fy0, fx1, fy1] of screen.windows[name] ?? []) {
-    const inside = (b) => b[0] >= fx0 * w && b[2] <= fx1 * w && b[1] >= fy0 * h && b[3] <= fy1 * h;
-    const group = boxes.filter(inside);
-    if (!group.length) continue;
-    for (const b of group) boxes.splice(boxes.indexOf(b), 1);
-    boxes.push([0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...group.map((b) => b[k]))));
+  // Крайние значения редки: растягиваем высоту по основной массе.
+  const sorted = Float32Array.from(height).sort();
+  [min, max] = [sorted[Math.floor(sorted.length * 0.01)], sorted[Math.floor(sorted.length * 0.99)]];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y + m) * W + x + m;
+      const dx = ((height[i + (x + m < W - 1 ? 1 : 0)] - height[i - (x + m > 0 ? 1 : 0)]) / 2) * slope;
+      const dy = ((height[i + (y + m < H - 1 ? W : 0)] - height[i - (y + m > 0 ? W : 0)]) / 2) * slope;
+      const len = Math.sqrt(dx * dx + dy * dy + 1);
+      const o = y * w + x;
+      strip[o] = Math.round((-dx / len) * 127 + 128);
+      strip[o + w * h] = Math.round((-dy / len) * 127 + 128);
+      strip[o + w * h * 2] = Math.max(0, Math.min(255, Math.round(((height[i] - min) / (max - min)) * 255)));
+    }
   }
-  boxes.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-  return { w, h, one, boxes };
+  return sharp(strip, { raw: { width: w, height: h * 3, channels: 1 } }).toColourspace('b-w');
 }
 
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-const list = {};
-const skipped = [];
-const names = readdirSync(SRC).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)).sort();
-
-// Усилие 6 сжимает на 2 % лучше, но в сорок раз дольше.
-async function save(name, image, webp, extra) {
-  const data = await image.webp({ effort: 5, ...webp }).toBuffer();
-  const meta = await sharp(data).metadata();
-  writeFileSync(join(OUT, `${name}.webp`), data);
-  list[name] = { v: print(data).slice(0, 8), bytes: data.length, w: meta.width, h: meta.height, ...extra };
+/** Рамки окон в маске, сверху вниз. */
+async function windowBoxes(mask) {
+  const { data, info } = await sharp(mask).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+  const { list } = regions(Uint8Array.from(data, (v) => +(v > 127)), info.width, info.height, 8);
+  return list.slice(1).filter((r) => r.area > 60).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).map((r) => [r.x0 - 1, r.y0 - 1, r.x1 + 2, r.y1 + 2]);
 }
 
-async function convert(name) {
-  const file = join(SRC, `${name}.png`);
-  if (!withTemporary && temporary[`${name}.png`] === print(readFileSync(file))) {
-    skipped.push(name);
-    return;
+export async function build({ root = '.', quiet = false } = {}) {
+  const at = (...p) => join(root, ...p);
+  const { sizes } = JSON.parse(readFileSync(at('art-src/screen.json'), 'utf8'));
+  const own = new Set(pngs(at('art-src/cut')));
+  const whole = (n) => n.split('.')[0];
+  // Замена уходит целиком вместе со своими масками, как только у картинки появился настоящий файл.
+  const stubs = pngs(at('art-src/stub')).filter((n) => !own.has(whole(n)));
+  const files = new Map([...stubs.map((n) => [n, at('art-src/stub', `${n}.png`)]), ...[...own].map((n) => [n, at('art-src/cut', `${n}.png`)])]);
+  const out = at('public/art');
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const list = {};
+
+  // Усилие 6 сжимает на 2 % лучше, но в сорок раз дольше.
+  const save = async (name, image, webp, extra) => {
+    const data = await image.webp({ effort: 5, ...webp }).toBuffer();
+    const meta = await sharp(data).metadata();
+    writeFileSync(join(out, `${name}.webp`), data);
+    list[name] = { v: print(data), bytes: data.length, w: meta.width, h: meta.height, ...extra };
+  };
+
+  const convert = async (name) => {
+    const r = rule(sizes, name);
+    if (r.off) return;
+    const file = files.get(name);
+    if (r.tile) {
+      const side = TILE[name.split('_')[0]] ?? 1024;
+      const image = await tile(file, side);
+      await save(name, sharp(image), { quality: 84 }, { cells: [r.tile, r.tile] });
+      if (r.relief) await save(`${name}.n`, await relief(image, r.relief, true), { quality: 80 });
+      return;
+    }
+    const { width: w, height: h } = await sharp(file).metadata();
+    const cells = r.w ? [r.w, (r.w * h) / w] : [(r.h * w) / h, r.h];
+    const k = Math.min(1, (cells[0] * PX_PER_CELL * DENSITY) / w);
+    const [sw, sh] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
+    const image = await sharp(file).resize(sw, sh, { fit: 'fill' }).png().toBuffer();
+    await save(name, sharp(image), { quality: 90, alphaQuality: 100 }, { cells: cells.map((v) => Math.round(v * 100) / 100) });
+    if (r.relief) await save(`${name}.n`, await relief(image, r.relief, false), { quality: 82 });
+    if (files.has(`${name}.win`)) {
+      const mask = await sharp(files.get(`${name}.win`)).resize(sw, sh, { fit: 'fill' }).png().toBuffer();
+      await save(`${name}.win`, sharp(mask), { lossless: true }, { windows: await windowBoxes(mask) });
+    }
+    if (files.has(`${name}.hole`)) await save(`${name}.hole`, sharp(files.get(`${name}.hole`)).resize(sw, sh, { fit: 'fill' }), { lossless: true });
+  };
+
+  // По четыре сразу: быстрее, но компьютер не захлёбывается.
+  const queue = [...files.keys()].filter((n) => !n.includes('.')).sort();
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let n = queue.shift(); n; n = queue.shift()) await convert(n);
+  }));
+
+  const rows = Object.entries(list).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`);
+  writeFileSync(at('src/view/art.json'), rows.length ? `{\n${rows.join(',\n')}\n}\n` : '{}\n');
+  if (!quiet) {
+    for (const [k, v] of Object.entries(list).sort()) console.log(`${k.padEnd(20)} ${`${v.w}×${v.h}`.padEnd(10)} ${(v.bytes / 1024).toFixed(0).padStart(4)} КБ${v.windows ? `  окон: ${v.windows.length}` : ''}`);
+    console.log(`Итого ${(Object.values(list).reduce((a, v) => a + v.bytes, 0) / 1048576).toFixed(2)} МБ, ${rows.length} файлов.`);
+    const missing = artList(at('ART.md')).filter((e) => !e.name.startsWith('ref_')).filter((e) => (e.parts.length ? e.parts : [e.name]).some((n) => !own.has(n)));
+    console.log(`Ждём от владельца: ${missing.length} (${missing.slice(0, 12).map((e) => e.name).join(', ')}${missing.length > 12 ? '…' : ''}).`);
   }
-  const { width, height } = await sharp(file).metadata();
-  const r = rule(name);
-  if (r.tile) {
-    const cells = [width / r.tile, height / r.tile].map((v) => Math.round(v * 100) / 100);
-    await save(name, await tile(file, width, height), { quality: 88 }, { cells });
-    return;
-  }
-  const size = fit(name, width, height);
-  await save(name, (await withoutFloor(name, file)).resize(size.w, size.h, { fit: 'fill' }), { quality: 92, alphaQuality: 100 }, { cells: size.cells });
-  if (names.includes(`${name}.win`)) {
-    const { w, h, one, boxes } = await windowMask(name, file);
-    const k = size.w / w;
-    const mask = sharp(Buffer.from(one), { raw: { width: w, height: h, channels: 1 } }).resize(size.w, size.h, { fit: 'fill' });
-    await save(`${name}.win`, mask, { lossless: true }, {
-      windows: boxes.map(([x0, y0, x1, y1]) => [Math.floor(x0 * k) - 1, Math.floor(y0 * k) - 1, Math.ceil((x1 + 1) * k) + 1, Math.ceil((y1 + 1) * k) + 1]),
-    });
-  }
-  if (names.includes(`${name}.shape`)) {
-    await save(`${name}.shape`, sharp(join(SRC, `${name}.shape.png`)).resize(size.w, size.h, { fit: 'fill' }), { lossless: true });
-  }
+  return list;
 }
 
-await Promise.all(names.filter((n) => !/\.(win|shape)$/.test(n)).map(convert));
-
-const rows = Object.entries(list).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`);
-writeFileSync(LIST, `{\n${rows.join(',\n')}\n}\n`);
-for (const [k, v] of Object.entries(list).sort()) console.log(`${k.padEnd(20)} ${`${v.w}×${v.h}`.padEnd(10)} ${(v.bytes / 1024).toFixed(0).padStart(4)} КБ${v.windows ? `  окон: ${v.windows.length}` : ''}`);
-console.log(`Итого ${(Object.values(list).reduce((a, v) => a + v.bytes, 0) / 1048576).toFixed(2)} МБ, ${rows.length} файлов.`);
-if (skipped.length) console.log(`Временные, рисует код: ${skipped.sort().join(', ')}.`);
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await build();

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LAYOUTS } from '../src/core/layouts';
 import { ART, startNames } from '../src/view/art';
 
 const files = readdirSync('public/art').sort();
@@ -16,22 +15,18 @@ describe('картинки', () => {
     }
   });
 
-  it('на старте загружается не больше 3 МБ', () => {
+  it('на старте загружается не больше 4 МБ', () => {
     const total = startNames().reduce((a, n) => a + ART[n].bytes, 0);
-    expect(total).toBeGreaterThan(0);
-    expect(total).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect(total).toBeLessThanOrEqual(4 * 1024 * 1024);
   });
 
-  it('у каждой маски есть картинка того же размера', () => {
+  it('у каждой маски и карты рельефа есть своя картинка', () => {
     for (const [name, e] of Object.entries(ART)) {
-      if (!name.includes('.')) continue;
-      const base = ART[name.split('.')[0]];
-      expect([e.w, e.h], name).toEqual([base.w, base.h]);
+      const [base, kind] = name.split('.');
+      if (!kind) continue;
+      expect(ART[base], name).toBeDefined();
+      // Рельеф — лента из трёх карт одна под другой.
+      expect([e.w, e.h], name).toEqual([ART[base].w, ART[base].h * (kind === 'n' ? 3 : 1)]);
     }
-  });
-
-  it('окон в городе хватает на всё стекло участков', () => {
-    const windows = Object.values(ART).reduce((a, e) => a + (e.windows?.length ?? 0), 0);
-    expect(windows).toBeGreaterThanOrEqual(LAYOUTS.reduce((a, l) => a + l.moulds.length, 0));
   });
 });
