@@ -129,18 +129,25 @@ void main(){
   float wave=(big.b+big2.b)*5.;
   vec2 mm=.5+.5*sin(3.1416*vec2(p.x/sizeA.x+p.y/sizeA.y,p.x/sizeB.x+p.y/sizeB.y)+vec2(wave,wave+1.6));
   vec4 na=texture2D(rockAN,p/sizeA),nb=texture2D(rockBN,p/sizeB);
-  vec4 na2=texture2D(rockAN,p/sizeA+MOVE),nb2=texture2D(rockBN,p/sizeB+MOVE);
-  float ma=swap(mm.x,na.b,na2.b),mb=swap(mm.y,nb.b,nb2.b);na=mix(na,na2,ma);nb=mix(nb,nb2,mb);
+  float ma=0.,mb=0.;
+  if(normals>.5){
+    vec4 na2=texture2D(rockAN,p/sizeA+MOVE),nb2=texture2D(rockBN,p/sizeB+MOVE);
+    ma=swap(mm.x,na.b,na2.b);mb=swap(mm.y,nb.b,nb2.b);na=mix(na,na2,ma);nb=mix(nb,nb2,mb);
+  }
   // Породы переходят друг в друга языками: где выше рельеф, та и сверху.
   float z=clamp((p.y-border)/34.+.5+(big.b-.5)*1.5+(nb.b-na.b)*.55,0.,1.);z=smoothstep(.36,.64,z);
   vec4 nr=mix(na,nb,z);
   vec2 w=bend(p);
   vec4 f=fieldAt(p+w);
   float edge=4.*f.r*(1.-f.r);
-  float chip=mix(texture2D(rockAN,p/sizeA,2.6).b,texture2D(rockBN,p/sizeB,2.6).b,z);
+  // Простой уровень обходится тем рельефом, что уже прочитан.
+  float chip=nr.b;
+  if(normals>.5)chip=mix(texture2D(rockAN,p/sizeA,2.6).b,texture2D(rockBN,p/sizeB,2.6).b,z);
   float s=f.r+(chip-.5)*.75*edge+(nr.b-.5)*.14*edge;
   Lit l=litAt(uv);
-  vec3 rock=sq(mix(mix(texture2D(rockA,p/sizeA).rgb,texture2D(rockA,p/sizeA+MOVE).rgb,ma),mix(texture2D(rockB,p/sizeB).rgb,texture2D(rockB,p/sizeB+MOVE).rgb,mb),z));
+  vec3 ra=texture2D(rockA,p/sizeA).rgb,rb=texture2D(rockB,p/sizeB).rgb;
+  if(normals>.5){ra=mix(ra,texture2D(rockA,p/sizeA+MOVE).rgb,ma);rb=mix(rb,texture2D(rockB,p/sizeB+MOVE).rgb,mb);}
+  vec3 rock=sq(mix(ra,rb,z));
   // Крупные пятна сбивают повтор текстуры.
   float patches=.62+.42*big.b+.36*big2.b;
   rock*=patches*mix(vec3(1.05,.98,.92),vec3(.95,1.,1.04),big2.b);
@@ -311,7 +318,11 @@ uniform sampler2D wallN;
 void main(){
   float r=length(uv.xy);if(r>1.)discard;
   float a;vec3 col=c.rgb;
-  if(uv.z<0.){
+  if(uv.z>8.){
+    // Пылинка: видна, только пока на неё падает свет.
+    Lit l=litAt(gl_FragCoord.xy/Z);a=pow(1.-r,1.4);
+    gl_FragColor=vec4(sqrt(clamp(l.e*c.rgb*a*smoothstep(.12,.9,l.e.r),0.,1.)),0.);
+  }else if(uv.z<0.){
     // Клуб пыли: рыхлый край и свет фонаря внутри.
     float n=texture2D(wallN,uv.xy*.09-vec2(uv.z*.37,time*.006)).b*.7+texture2D(wallN,uv.xy*.21+vec2(uv.z*.7,0.)).b*.5;
     a=smoothstep(1.,.15,r)*smoothstep(.25,.95,n+.45*(1.-r));

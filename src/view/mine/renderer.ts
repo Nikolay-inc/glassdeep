@@ -6,6 +6,7 @@ import { Assets, SHEET, type Surface } from './assets';
 import { Batch } from './batch';
 import type { Fx } from './fx';
 import { Gl, type Program, type Target, type Uniforms } from './gl';
+import { QUALITY, type Quality } from './quality';
 import * as S from './shaders';
 
 export interface View {
@@ -77,21 +78,6 @@ export interface Frame {
 }
 
 /** Что рисовать. Стенд переключает это кнопками, игра — по скорости телефона. */
-export interface Quality {
-  light: number;
-  normals: boolean;
-  haze: boolean;
-  shimmer: boolean;
-  glow: boolean;
-  scale: number;
-  pieces: number;
-}
-export const QUALITY: Record<'high' | 'medium' | 'low', Quality> = {
-  high: { light: 4, normals: true, haze: true, shimmer: true, glow: true, scale: 1, pieces: 3600 },
-  medium: { light: 6, normals: true, haze: false, shimmer: false, glow: true, scale: 0.85, pieces: 2600 },
-  low: { light: 6, normals: false, haze: false, shimmer: false, glow: false, scale: 0.7, pieces: 1600 },
-};
-
 const [BW, BH] = [15, 16];
 const [COLS, LINES] = [W / BW, ROWS / BH];
 /** Блик, острота, доля искрящихся точек. */
@@ -456,7 +442,7 @@ export class MineRenderer {
   private particles(to: Target): void {
     const { fx, f } = this;
     fx.clear();
-    f.fx.dots((x, y, rx, ry, angle, r, g, b, a, soft) => {
+    const dot: Parameters<Fx['dots']>[0] = (x, y, rx, ry, angle, r, g, b, a, soft) => {
       const q = fx.next();
       if (!q) return;
       const [c, s] = [Math.cos(angle), Math.sin(angle)];
@@ -466,7 +452,9 @@ export class MineRenderer {
         q.d.set([x + ux * rx * c - uy * ry * s, y + ux * rx * s + uy * ry * c, ux, uy, soft, r, g, b, a], o);
         o += q.s;
       }
-    });
+    };
+    f.fx.dots(dot);
+    if (this.quality.haze && this.lit) f.fx.drift((x, y, size, shine) => dot(x, y, size, size, 0, shine, shine, shine, 0, 9));
     if (!fx.count) return;
     this.common(this.p.fx, to);
     fx.draw();

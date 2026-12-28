@@ -16,7 +16,7 @@ interface Bit {
 }
 
 const MAX = 520;
-const MOTES = 90;
+const MOTES = 170;
 const SANDY = [0.36, 0.26, 0.19] as const;
 const FIRE = [1, 0.62, 0.2] as const;
 
@@ -113,6 +113,6 @@ export class Fx {
 
   /** Пылинки видны только на свету, поэтому их яркость считает тот, кто знает лампы. */
   drift(each: (x: number, y: number, size: number, shine: number) => void): void {
-    if (this.dust) for (const m of this.motes) each(m.x, m.y, 0.16 + m.s * 0.24, 0.5 + 0.5 * Math.sin(m.p + performance.now() * 0.0011));
+    if (this.dust) for (const m of this.motes) each(m.x, m.y, 0.2 + m.s ** 3 * 0.55, (0.55 - 0.3 * m.s) * (0.6 + 0.4 * Math.sin(m.p + performance.now() * 0.0011)));
   }
 }

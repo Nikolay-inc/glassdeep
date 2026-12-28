@@ -3,7 +3,8 @@ import { STEPS_PER_SECOND, W, WALL } from '../core/sand';
 import { LAB_PLAN, MineSection, SHAFT, ROWS, type Point } from '../core/mine';
 import type { Art } from './art';
 import { Fx } from './mine/fx';
-import { MineRenderer, QUALITY, type Frame } from './mine/renderer';
+import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
+import { MineRenderer, type Frame } from './mine/renderer';
 import { Smelter, drawn } from './mine/smelter';
 
 const MAX_STEPS = 8;
@@ -22,6 +23,7 @@ export class LabScene extends Phaser.Scene {
   readonly times = { frame: 0, sim: 0, draw: 0 };
   /** Для замеров: ждать, пока видеокарта закончит кадр. */
   sync = false;
+  private picker = new QualityPicker(LEVELS.find((l) => l === new URLSearchParams(location.search).get('q')) ?? null);
 
   private last = 0;
   private debt = 0;
@@ -40,10 +42,8 @@ export class LabScene extends Phaser.Scene {
     const init = (): void => {
       const hidden: number[] = this.section.hoppers.flatMap((h) => h.walls);
       for (let y = 0; y < ROWS; y++) for (let x = SHAFT; x < W; x++) if (this.section.grid.g[y * W + x] === WALL) hidden.push(y * W + x);
-      const quality = this.mine?.quality;
       this.mine = new MineRenderer(renderer.gl, this.art, hidden);
-      if (quality) this.mine.quality = quality;
-      for (const { name, image } of drawn(this.art.image('beam'))) this.mine.assets.add(name, image, 1, 1);
+      for (const { name, image } of drawn(this.art.image('beam'), this.art.image('boulder_2'))) this.mine.assets.add(name, image, 1, 1);
     };
     init();
     renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, init);
@@ -140,6 +140,8 @@ export class LabScene extends Phaser.Scene {
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.counters.worst = Math.max(this.counters.worst, now - this.last);
+    this.picker.frame(now - this.last);
+    this.mine.quality = QUALITY[this.picker.level];
     this.last = now;
     this.playDemo(dt);
     const t0 = performance.now();
@@ -155,6 +157,7 @@ export class LabScene extends Phaser.Scene {
     l.power += ((this.finger ? 1 : 0.28) - l.power) * Math.min(1, dt * (this.finger ? 9 : 1.6));
     l.focus += ((this.finger ? 1 : 0) - l.focus) * Math.min(1, dt * 4);
     this.shake *= Math.exp(-dt * 7);
+    if (this.section.phase === 'melt') this.shake = Math.max(this.shake, 0.16 * this.smelter.fire);
     this.fx.step(dt, now / 1000);
     this.smelter.update(this.section, now / 1000, dt, this.fx);
     this.measure(now);
@@ -171,7 +174,7 @@ export class LabScene extends Phaser.Scene {
       lamps: [{ x: l.x, y: l.y, z: 8, radius: 66, face: 1, color: [3.7 * k, 2.35 * k, 1.1 * k] }, ...smelter.lamps],
       beam: [l.dx, l.dy, l.focus],
       back: smelter.back,
-      front: [...smelter.front, ...this.boulders()],
+      front: [...smelter.front, ...this.boulders(), ...this.near()],
       metal: smelter.metal,
       heat: smelter.heat,
       shimmer: [232, 34, 0.35 + smelter.fire * 1.4],
@@ -182,6 +185,10 @@ export class LabScene extends Phaser.Scene {
     this.mine.draw({ left: 0, top: this.top, cellsPerPixel: 1 / CELL, width: this.scale.width, height: this.scale.height }, f);
     if (this.sync) this.mine.wait();
     this.counters.draw += performance.now() - t0;
+    if (this.picker.probing) {
+      this.mine.wait();
+      this.picker.probe(performance.now() - t0);
+    }
   }
 
   private boulders(): Frame['front'] {
@@ -189,6 +196,16 @@ export class LabScene extends Phaser.Scene {
       { name: 'shadow', x: b.cx - b.rx * 1.3, y: b.cy - b.ry * 1.25, w: b.rx * 2.6, h: b.ry * 2.6 },
       { name: `boulder_${i * 2 + 3}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.9, gloss: 0.16, set: true, tint: [1.55, 1.25, 0.98, 1] },
     ]);
+  }
+
+  /** Камни у самой камеры: тёмные, не в фокусе, чуть сдвигаются вслед за фонарём. */
+  private near(): Frame['front'] {
+    const bottom = this.top + this.scale.height / CELL;
+    const [dx, dy] = [(90 - this.lamp.x) * 0.05, (136 - this.lamp.y) * 0.03];
+    return [
+      { name: 'near', x: -27 + dx, y: bottom - 27 + dy, w: 58, h: 46, relief: 0, gloss: 0 },
+      { name: 'near', x: -24 + dx, y: this.top - 20 + dy, w: 42, h: 36, part: [1, 0, -1, 1], relief: 0, gloss: 0 },
+    ];
   }
 
   private measure(now: number): void {
@@ -203,6 +220,7 @@ export class LabScene extends Phaser.Scene {
       box.textContent = [
         `${((c.frames * 1000) / span).toFixed(0)} кадр/с, худший кадр ${c.worst.toFixed(1)} мс`,
         `симуляция ${this.times.sim.toFixed(2)} мс, картинка ${this.times.draw.toFixed(2)} мс`,
+        `качество ${LEVEL_NAMES[this.picker.level]}`,
         `кусков ${this.mine.pieceCount}, клеток в движении ${this.section.grid.moved}`,
       ].join('\n');
     }
@@ -223,14 +241,11 @@ export class LabScene extends Phaser.Scene {
       });
       box.append(b);
     };
-    const levels = Object.keys(QUALITY) as (keyof typeof QUALITY)[];
-    const names = { high: 'высокое', medium: 'среднее', low: 'простое' };
-    let level = 0;
     const rocks = ['both', 'clay', 'rock'] as const;
     const rockNames = { both: 'стык', clay: 'глина', rock: 'бурая' };
     let rock = 0;
     button(() => `Свет: ${this.mine.lit ? 'есть' : 'нет'}`, () => (this.mine.lit = !this.mine.lit));
-    button(() => `Качество: ${names[levels[level]]}`, () => (this.mine.quality = { ...QUALITY[levels[(level = (level + 1) % 3)]] }));
+    button(() => `Качество: ${LEVEL_NAMES[this.picker.level]}`, () => this.picker.fix(LEVELS[(LEVELS.indexOf(this.picker.level) + 1) % 3]));
     button(() => `Материалы: ${this.mine.materials ? 'есть' : 'нет'}`, () => (this.mine.materials = !this.mine.materials));
     button(() => `Порода: ${rockNames[rocks[rock]]}`, () => (this.border = BORDER[rocks[(rock = (rock + 1) % 3)]]));
     button(() => 'Плавка', () => this.section.fillAndMelt());

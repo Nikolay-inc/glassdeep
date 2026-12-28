@@ -62,7 +62,7 @@ export class Smelter {
     for (const x of [1, 56, 111]) this.back.push({ name: 'support', x, y: 189, w: 58, h: 58, tint: [0.5, 0.46, 0.43, 1], relief: 0.6, gloss: 0.1 });
     // Ствол: брусья, трос и клеть.
     for (const x of [SHAFT - 1.4, 178.2]) for (let y = -40; y < 300; y += 120) this.back.push({ name: 'post', x, y, w: 3.4, h: 120, tint: [0.75, 0.72, 0.7, 1] });
-    for (const h of s.hoppers) this.back.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.4, gloss: 0.1, tint: [0.5, 0.48, 0.46, 1] });
+    for (const h of s.hoppers) this.back.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0, tint: [0.72, 0.66, 0.6, 1] });
 
     const lamp = (x: number, y: number, n: number, radius: number, power: number, z = 9, face = 1): void => {
       const k = flicker(time, n) * power;
@@ -149,7 +149,9 @@ export class Smelter {
 }
 
 /** Мелочи, которых нет в списке картинок: латунная риска, бляха, стойка ствола. */
-export function drawn(beam: CanvasImageSource & { width: number; height: number } | null): { name: string; image: HTMLCanvasElement }[] {
+type Picture = (CanvasImageSource & { width: number; height: number }) | null;
+
+export function drawn(beam: Picture, stone: Picture): { name: string; image: HTMLCanvasElement }[] {
   const make = (w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement => {
     const canvas = document.createElement('canvas');
     [canvas.width, canvas.height] = [w, h];
@@ -213,6 +215,26 @@ export function drawn(beam: CanvasImageSource & { width: number; height: number 
     c.fillRect(0, 0, 128, 128);
   });
   const out = [{ name: 'mark', image: mark }, { name: 'badge', image: badge }, { name: 'dark', image: dark }, { name: 'shadow', image: shadow }];
+  if (stone) {
+    // Не в фокусе: сжимаем в крошку и растягиваем обратно.
+    const tiny = make(30, 24, (c) => {
+      c.drawImage(stone, 5, 4, 20, 16);
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = 'rgba(7,5,4,.8)';
+      c.fillRect(0, 0, 30, 24);
+    });
+    const half = make(90, 72, (c) => {
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(tiny, 0, 0, 90, 72);
+    });
+    out.push({
+      name: 'near',
+      image: make(360, 288, (c) => {
+        c.imageSmoothingQuality = 'high';
+        c.drawImage(half, 0, 0, 360, 288);
+      }),
+    });
+  }
   if (beam) {
     out.push({
       name: 'post',
