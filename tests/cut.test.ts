@@ -43,9 +43,12 @@ describe('вырезание', () => {
   });
 
   it('green: полость прозрачная, маска её повторяет', async () => {
-    const [art, hole] = await cut(await jpg('<path d="M80 60H520L420 350H180Z" fill="#705030"/><path d="M120 60H480L390 320H210Z" fill="#10f020"/>'), 'green', 'hopper');
-    expect([art.name, hole.name]).toEqual(['hopper', 'hopper.hole']);
+    const [art, back, hole] = await cut(await jpg('<path d="M80 60H520L420 350H180Z" fill="#705030"/><path d="M120 60H480L390 320H210Z" fill="#10f020"/>'), 'green', 'hopper');
+    expect([art.name, back.name, hole.name]).toEqual(['hopper', 'hopper.back', 'hopper.hole']);
     expect((await pixel(art.data, 0.5, 0.5))[3]).toBe(0);
+    const inside = await pixel(back.data, 0.5, 0.5);
+    expect(inside[3]).toBe(255);
+    expect(inside[0]).toBeGreaterThan(inside[1]);
     expect((await pixel(hole.data, 0.5, 0.5))[0]).toBe(255);
     expect((await pixel(hole.data, 0.5, 0.98))[0]).toBe(0);
     const [r, g, b, a] = await pixel(art.data, 0.5, 0.955);

@@ -26,31 +26,31 @@
 
 Сначала три образца: по ним сверяется всё остальное.
 
-- [ ] **ref_dig** · `full` · 2:3 · образец: копание
+- [x] **ref_dig** · `full` · 2:3 · образец: копание
 
 ```text
 Mine tunnel cross-section for a puzzle game: dark brown rock cut open from the side, a miner's lantern lights freshly dug curved tunnels, shiny black coal and rusty iron ore pour down in streams of chunky lumps, wooden supports, dust in the light beam. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Dark around the light, dramatic, no people, no text.
 ```
 
-- [ ] **ref_smelter** · `full` · 2:3 · образец: плавильня
+- [x] **ref_smelter** · `full` · 2:3 · образец: плавильня
 
 ```text
 Underground smelter for a mining game: brick and riveted iron furnace in a dark rock cave, two iron hoppers above it full of coal and ore, glowing yellow molten metal pours into a mould, sparks, a minecart with a hot ingot on rails, lanterns on wooden beams. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Front view, no people, no text.
 ```
 
-- [ ] **ref_town** · `full` · 2:3 · образец: город
+- [x] **ref_town** · `full` · 2:3 · образец: город
 
 ```text
 Mining town at dusk seen from the side: tall wooden and iron headframe with a big wheel, brick smelter with smoking chimneys, wooden miner houses with glowing windows, railway, pine trees and mountains behind. Below the street the ground is cut open and a mine shaft goes down. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. No people, no text.
 ```
 
-- [ ] **tex_clay** · `texture` · 1:1 · порода зоны 1
+- [x] **tex_clay** · `texture` · 1:1 · порода зоны 1
 
 ```text
 Clay earth wall texture: reddish brown compact soil with small stones, thin roots and faint horizontal layers. Realistic 3D game material, flat front view, even light, low contrast, no big details, fills the whole image, seamless edges, no text.
 ```
 
-- [ ] **tex_rock** · `texture` · 1:1 · порода зоны 2
+- [x] **tex_rock** · `texture` · 1:1 · порода зоны 2
 
 ```text
 Brown rock wall texture: rough layered brown stone with cracks and chipped edges, slightly damp. Realistic 3D game material, flat front view, even light, low contrast, no big details, fills the whole image, seamless edges, no text.
@@ -62,7 +62,7 @@ Brown rock wall texture: rough layered brown stone with cracks and chipped edges
 Mined tunnel wall texture: dark grey-brown rock with pickaxe marks and small chips, dusty. Realistic 3D game material, flat front view, even light, low contrast, no big details, fills the whole image, seamless edges, no text.
 ```
 
-- [ ] **lumps_coal** · `white` · 3:2 · куски угля · нарезать: lump_coal_1..6
+- [x] **lumps_coal** · `white` · 3:2 · куски угля · нарезать: lump_coal_1..6
 
 ```text
 Coal lumps, six separate pieces: jet black, sharp glossy facets, different shapes. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
@@ -98,7 +98,7 @@ Iron ore pile texture: small crushed rusty red-brown ore pieces packed tightly t
 Quartz sand pile texture: pale cream coarse sand with small sparkling crystals, packed tightly. Realistic 3D game material, flat front view, even light, low contrast, no big details, fills the whole image, seamless edges, no text.
 ```
 
-- [ ] **hopper** · `green` · 1:1 · бункер, внутри зелёное для вырезания
+- [x] **hopper** · `green` · 1:1 · бункер, внутри зелёное для вырезания
 
 ```text
 Iron ore hopper: big riveted rusty iron bin, very wide open top, walls narrow toward a small bottom, thick frame. The whole front is cut away, and the inside is one flat pure bright green color. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
@@ -110,7 +110,7 @@ Iron ore hopper: big riveted rusty iron bin, very wide open top, walls narrow to
 Coal firebox hopper: heavy black cast iron bin with brass bolts, very wide open top, walls narrow toward the bottom, thick frame. The whole front is cut away, and the inside is one flat pure bright green color. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.
 ```
 
-- [ ] **furnace** · `white` · 3:2 · печь, очень низкая и длинная
+- [x] **furnace** · `white` · 3:2 · печь, очень низкая и длинная
 
 ```text
 Long low mine furnace: dark sooty bricks, riveted iron bands, four small round openings with orange fire inside, completely flat empty top, very wide and low, perfectly horizontal like a 2D side-scroller sprite. Realistic cinematic 3D game art, highly detailed worn materials, warm lantern light from the top left. Strict front view, no perspective, whole object visible, centered, plain pure white background, no ground, no shadow, no text.

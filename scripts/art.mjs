@@ -8,7 +8,7 @@
 // В сером виде WebP хранит их без потери цветности, а игра собирает обратно в одну текстуру.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
@@ -23,7 +23,7 @@ const TILE = { tex: 1024, pile: 512 };
 const print = (data) => createHash('sha256').update(data).digest('hex').slice(0, 8);
 const pngs = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)) : []);
 
-function rule(sizes, name) {
+export function rule(sizes, name) {
   if (sizes[name]) return sizes[name];
   const key = Object.keys(sizes).filter((k) => k.endsWith('*') && name.startsWith(k.slice(0, -1))).sort((a, b) => b.length - a.length)[0];
   if (!key) throw new Error(`Нет размера для ${name}: добавь его в art-src/screen.json`);
@@ -39,6 +39,25 @@ async function tile(file, side) {
   const fh = Math.round(((h + pad * 2) * side) / h);
   const big = await sharp(wide).resize(fw, fh, { fit: 'fill', kernel: 'cubic' }).png().toBuffer();
   return sharp(big).extract({ left: Math.round((fw - side) / 2), top: Math.round((fh - side) / 2), width: side, height: side }).png().toBuffer();
+}
+
+/**
+ * Делает длинный предмет ещё длиннее: доходит до второй отметки, зеркально возвращается к первой и идёт дальше.
+ * На стыках картинка продолжает сама себя, поэтому шва нет. Отметки — доли ширины, лучше всего по осям стоек.
+ */
+async function fold(file, [from, to]) {
+  const { width: w, height: h } = await sharp(file).metadata();
+  const [a, b] = [Math.round(w * from), Math.round(w * to)];
+  const piece = (left, right) => sharp(file).extract({ left, top: 0, width: right - left, height: h });
+  const mirror = await piece(a, b).flop().png().toBuffer();
+  return sharp({ create: { width: w + (b - a) * 2, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([
+      { input: await piece(0, b).png().toBuffer(), left: 0, top: 0 },
+      { input: mirror, left: b, top: 0 },
+      { input: await piece(a, w).png().toBuffer(), left: b * 2 - a, top: 0 },
+    ])
+    .png()
+    .toBuffer();
 }
 
 /**
@@ -117,6 +136,10 @@ export async function build({ root = '.', quiet = false } = {}) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const list = {};
+  // Рельеф считается долго, поэтому готовое лежит в кеше. Ключ — сами картинки, их правило и этот скрипт.
+  const cache = at('node_modules/.cache/art');
+  mkdirSync(cache, { recursive: true });
+  const script = readFileSync(new URL(import.meta.url));
 
   // Усилие 6 сжимает на 2 % лучше, но в сорок раз дольше.
   const save = async (name, image, webp, extra) => {
@@ -129,12 +152,17 @@ export async function build({ root = '.', quiet = false } = {}) {
   const convert = async (name) => {
     const r = rule(sizes, name);
     if (r.off) return;
-    const file = files.get(name);
+    const file = r.fold ? await fold(files.get(name), r.fold) : files.get(name);
     if (r.tile) {
       const side = TILE[name.split('_')[0]] ?? 1024;
       const image = await tile(file, side);
-      await save(name, sharp(image), { quality: 84 }, { cells: [r.tile, r.tile] });
-      if (r.relief) await save(`${name}.n`, await relief(image, r.relief, true), { quality: 80 });
+      // Вытянутую плитку храним квадратной, а на экране она занимает столько, сколько нарисовано.
+      const { width: tw, height: th } = await sharp(file).metadata();
+      await save(name, sharp(image), { quality: 84 }, { cells: [r.tile, Math.round((r.tile * th) / tw)] });
+      // Рельефу большой плитки хватает трёх четвертей размера: мельче зерна всё равно не видно.
+      const fine = side > 512 ? 0.75 : 1;
+      const base = fine < 1 ? await sharp(image).resize(side * fine, side * fine, { fit: 'fill' }).png().toBuffer() : image;
+      if (r.relief) await save(`${name}.n`, await relief(base, r.relief * (fine < 1 ? 0.72 : 1), true), { quality: 60 });
       return;
     }
     const { width: w, height: h } = await sharp(file).metadata();
@@ -143,7 +171,9 @@ export async function build({ root = '.', quiet = false } = {}) {
     const [sw, sh] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
     const image = await sharp(file).resize(sw, sh, { fit: 'fill' }).png().toBuffer();
     await save(name, sharp(image), { quality: 90, alphaQuality: 100 }, { cells: cells.map((v) => Math.round(v * 100) / 100) });
-    if (r.relief) await save(`${name}.n`, await relief(image, r.relief, false), { quality: 82 });
+    if (r.relief) await save(`${name}.n`, await relief(image, r.relief, false), { quality: 70 });
+    // Нутро бункера: лежит за материалом, сама рама — перед ним.
+    if (files.has(`${name}.back`)) await save(`${name}.back`, sharp(files.get(`${name}.back`)).resize(sw, sh, { fit: 'fill' }), { quality: 86, alphaQuality: 100 });
     if (files.has(`${name}.win`)) {
       const mask = await sharp(files.get(`${name}.win`)).resize(sw, sh, { fit: 'fill' }).png().toBuffer();
       await save(`${name}.win`, sharp(mask), { lossless: true }, { windows: await windowBoxes(mask) });
@@ -154,7 +184,21 @@ export async function build({ root = '.', quiet = false } = {}) {
   // По четыре сразу: быстрее, но компьютер не захлёбывается.
   const queue = [...files.keys()].filter((n) => !n.includes('.')).sort();
   await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let n = queue.shift(); n; n = queue.shift()) await convert(n);
+    for (let n = queue.shift(); n; n = queue.shift()) {
+      const hash = createHash('sha256').update(script).update(JSON.stringify(rule(sizes, n)));
+      for (const f of [...files.keys()].filter((f) => whole(f) === n).sort()) hash.update(f).update(readFileSync(files.get(f)));
+      const box = join(cache, hash.digest('hex').slice(0, 24));
+      if (existsSync(`${box}.json`)) {
+        const had = JSON.parse(readFileSync(`${box}.json`, 'utf8'));
+        for (const k of Object.keys(had)) copyFileSync(`${box}.${k}.webp`, join(out, `${k}.webp`));
+        Object.assign(list, had);
+        continue;
+      }
+      await convert(n);
+      const made = Object.fromEntries(Object.entries(list).filter(([k]) => whole(k) === n));
+      for (const k of Object.keys(made)) copyFileSync(join(out, `${k}.webp`), `${box}.${k}.webp`);
+      writeFileSync(`${box}.json`, JSON.stringify(made));
+    }
   }));
 
   const rows = Object.entries(list).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`);

@@ -302,64 +302,103 @@ export function windows({ w, h, rgba }) {
   return Uint8Array.from(blur(morph(mask, w, h, 1, true), w, h, 0.8), (v) => Math.round(v * 255));
 }
 
-/** Зелёная полость бункера: маска и та же картинка без зелени внутри и по краю. */
+/**
+ * Бункер с зелёным нутром. Возвращает три слоя: раму спереди (зелёное прозрачно), задний слой (нутро темнеет до железа)
+ * и маску проёма. Всё, что в столбце выше зелёного, — задняя кромка: она должна быть за материалом, а не перед ним.
+ */
 export function cavity(pic, alpha) {
   const { w, h, rgb } = pic;
   const n = w * h;
   const green = new Uint8Array(n);
+  // Внутри бывают тени, поэтому смотрим не на яркость, а на перевес зелёного.
   for (let i = 0; i < n; i++) {
     const [r, g, b] = [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
-    green[i] = +(g > 90 && g > r * 1.45 && g > b * 1.45);
+    green[i] = +(g > 34 && g > r * 1.28 && g > b * 1.28 && g - Math.max(r, b) > 12);
   }
-  const { label, list } = regions(morph(morph(green, w, h, 1, false), w, h, 1, true), w, h, 4);
+  // Дно бункера почти чёрное, но всё равно с перевесом зелёного: добираем его от яркой заливки вниз.
+  const dim = new Uint8Array(n);
+  const soft = [0, 1, 2].map((c) => blur(Float32Array.from({ length: n }, (_, i) => rgb[i * 3 + c]), w, h, 1.5));
+  for (let i = 0; i < n; i++) {
+    const [r, g, b] = [soft[0][i], soft[1][i], soft[2][i]];
+    dim[i] = +(g > 10 && g > r * 1.12 && g > b * 1.2 && g - Math.max(r, b) > 3);
+  }
+  const weak = regions(morph(morph(dim, w, h, 2, false), w, h, 2, true), w, h, 4);
+  const touched = new Uint8Array(weak.list.length);
+  for (let i = 0; i < n; i++) if (green[i]) touched[weak.label[i]] = 1;
+  for (let i = 0; i < n; i++) if (weak.label[i] > 0 && touched[weak.label[i]] && weak.list[weak.label[i]].area > n * 0.004) green[i] = 1;
+  const { label, list } = regions(morph(morph(green, w, h, 1, false), w, h, 3, true), w, h, 4);
   const main = list.slice(1).sort((a, b) => b.area - a.area)[0];
   if (!main || main.area < n * 0.03) throw new Error('Внутри нет ровной зелёной заливки');
-  const mask = new Uint8Array(n);
-  for (let i = 0; i < n; i++) mask[i] = +(label[i] === main.id);
-  // Зелёный отсвет на стенках: гасим зелёный канал до среднего двух других.
+  const inner = new Uint8Array(n);
+  for (let i = 0; i < n; i++) inner[i] = +(label[i] > 0 && list[label[i]].area > main.area * 0.02);
+  // Тонкие заусенцы рамы, торчащие в проём, убираем.
+  const smooth = morph(morph(inner, w, h, 7, true), w, h, 7, false);
+  // Кромку проёма выравниваем: в JPEG граница зелёного дрожит.
+  const even = blur(smooth, w, h, 3);
+  for (let i = 0; i < n; i++) inner[i] = +(even[i] > 0.5);
+  const mask = Uint8Array.from(inner);
+  for (let x = main.x0; x <= main.x1; x++) {
+    let y = 0;
+    while (y < h && !inner[y * w + x]) y++;
+    if (y < h * 0.45) for (; y >= 0; y--) mask[y * w + x] = 1;
+  }
+  // Зелёный отсвет на стенках гасим, а само нутро перекрашиваем в тёмное железо с теми же тенями.
   const clean = Uint8Array.from(rgb);
-  for (let i = 0; i < n; i++) clean[i * 3 + 1] = Math.min(clean[i * 3 + 1], Math.max(clean[i * 3], clean[i * 3 + 2], (clean[i * 3] + clean[i * 3 + 2]) / 2 + 6));
-  return { pic: { w, h, rgb: clean }, alpha: cutOut(alpha, mask, w, h, 1), mask: Uint8Array.from(blur(mask, w, h, 0.8), (v) => Math.round(v * 255)) };
+  const back = Uint8Array.from(rgb);
+  const wide = morph(inner, w, h, 2, true);
+  let top = 1;
+  for (let i = 0; i < n; i++) if (inner[i]) top = Math.max(top, rgb[i * 3 + 1]);
+  for (let i = 0; i < n; i++) {
+    const [r, g, b] = [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
+    clean[i * 3 + 1] = back[i * 3 + 1] = Math.min(g, Math.max((r + b) / 2 + 6, Math.min(r, b)));
+    if (!wide[i]) continue;
+    [92, 66, 50].forEach((v, k) => (back[i * 3 + k] = Math.round(v * (g / top))));
+  }
+  return {
+    front: { pic: { w, h, rgb: clean }, alpha: cutOut(alpha, mask, w, h, 1) },
+    back: { pic: { w, h, rgb: back }, alpha },
+    mask: Uint8Array.from(blur(mask, w, h, 0.8), (v, i) => Math.round(v * 255 * Math.min(1, alpha[i] + (mask[i] ? 1 : 0)))),
+  };
 }
 
 /** Плитка без швов: выравниваем яркость и сводим противоположные края внахлёст. */
 export function seamless({ w, h, rgb }, overlap = 0.12) {
-  let side = Math.min(w, h);
-  const [ox, oy] = [(w - side) >> 1, (h - side) >> 1];
+  // Длинную сторону не обрезаем: чем больше плитка, тем реже виден повтор. Но не длиннее 3:2.
+  const [sw, sh] = [Math.min(w, Math.round(h * 1.5)), Math.min(h, Math.round(w * 1.5))];
+  const [ox, oy] = [(w - sw) >> 1, (h - sh) >> 1];
   let planes = [0, 1, 2].map((c) => {
-    const p = new Float32Array(side * side);
-    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) p[y * side + x] = rgb[((y + oy) * w + x + ox) * 3 + c];
-    const light = blur(p, side, side, side / 13);
+    const p = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) p[y * sw + x] = rgb[((y + oy) * w + x + ox) * 3 + c];
+    const light = blur(p, sw, sh, Math.min(sw, sh) / 13);
     const mean = light.reduce((a, v) => a + v, 0) / light.length;
     return p.map((v, i) => v - (light[i] - mean) * 0.8);
   });
-  const lap = Math.round(side * overlap);
-  const size = side - lap;
+  const lap = Math.round(Math.min(sw, sh) * overlap);
+  const [tw, th] = [sw - lap, sh - lap];
   const weight = Array.from({ length: lap }, (_, i) => {
     const t = i / (lap - 1);
     return t * t * (3 - 2 * t);
   });
   planes = planes.map((p) => {
-    const a = new Float32Array(size * side);
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < side; x++) {
-        const v = p[y * side + x];
-        a[y * side + x] = y < lap ? v * weight[y] + p[(y + size) * side + x] * (1 - weight[y]) : v;
+    const a = new Float32Array(sw * th);
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < sw; x++) {
+        const v = p[y * sw + x];
+        a[y * sw + x] = y < lap ? v * weight[y] + p[(y + th) * sw + x] * (1 - weight[y]) : v;
       }
     }
-    const b = new Float32Array(size * size);
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const v = a[y * side + x];
-        b[y * size + x] = x < lap ? v * weight[x] + a[y * side + x + size] * (1 - weight[x]) : v;
+    const b = new Float32Array(tw * th);
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        const v = a[y * sw + x];
+        b[y * tw + x] = x < lap ? v * weight[x] + a[y * sw + x + tw] * (1 - weight[x]) : v;
       }
     }
     return b;
   });
-  side = size;
-  const out = new Uint8Array(side * side * 3);
-  for (let i = 0; i < side * side; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.max(0, Math.min(255, Math.round(planes[c][i])));
-  return { w: side, h: side, rgb: out };
+  const out = new Uint8Array(tw * th * 3);
+  for (let i = 0; i < tw * th; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.max(0, Math.min(255, Math.round(planes[c][i])));
+  return { w: tw, h: th, rgb: out };
 }
 
 /**
@@ -376,11 +415,13 @@ export async function cut(file, type, name, parts = []) {
   const black = type === 'black';
   let alpha = alphaOf(pic, black ? { black, t: 26 } : {});
   if (type === 'green') {
+    alpha = holes(pic, alpha);
     const c = cavity(pic, alpha);
-    const rgba = compose(c.pic, c.alpha);
-    const box = bounds(rgba);
+    const back = compose(c.back.pic, c.back.alpha);
+    const box = bounds(back);
     return [
-      { name, data: await cropped(rgba, box) },
+      { name, data: await cropped(compose(c.front.pic, c.front.alpha), box) },
+      { name: `${name}.back`, data: await cropped(back, box) },
       { name: `${name}.hole`, data: await png(c.mask, pic.w, pic.h, 1).extract(box).png().toBuffer() },
     ];
   }

@@ -25,8 +25,12 @@ describe('картинки', () => {
       const [base, kind] = name.split('.');
       if (!kind) continue;
       expect(ART[base], name).toBeDefined();
-      // Рельеф — лента из трёх карт одна под другой.
-      expect([e.w, e.h], name).toEqual([ART[base].w, ART[base].h * (kind === 'n' ? 3 : 1)]);
+      if (kind === 'n') {
+        // Рельеф — лента из трёх карт одна под другой. У больших плиток он мельче картинки, но пропорции те же.
+        expect(e.h % 3, name).toBe(0);
+        expect(e.w / (e.h / 3), name).toBeCloseTo(ART[base].w / ART[base].h, 2);
+        expect(e.w, name).toBeGreaterThanOrEqual(ART[base].w * 0.75);
+      } else expect([e.w, e.h], name).toEqual([ART[base].w, ART[base].h]);
     }
   });
 });

@@ -4,7 +4,7 @@
 // пересобирает public/art/ и ставит галочку. Исходный файл не трогает. Образцы ref_* уходят в docs/art-ref/.
 // Перед запуском посмотри на картинку глазами: тот ли предмет, ракурс и фон (PLAN.md, «Приём картинок»).
 
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { artList, tick } from './art-list.mjs';
 import { build } from './art.mjs';
@@ -21,10 +21,12 @@ if (!existsSync(file)) stop(`Нет файла ${file}`);
 const entry = list.find((e) => e.name === name);
 if (!entry) stop(`В ART.md нет картинки «${name}». Есть: ${list.map((e) => e.name).join(', ')}`);
 
+// Сначала читаем: файл может лежать в той же папке raw, которую мы ниже чистим.
+const original = readFileSync(file);
 const ext = extname(file).toLowerCase().replace('.jpeg', '.jpg');
 if (name.startsWith('ref_')) {
   mkdirSync('docs/art-ref', { recursive: true });
-  copyFileSync(file, join('docs/art-ref', name + ext));
+  writeFileSync(join('docs/art-ref', name + ext), original);
   tick(name);
   console.log(`${name}: образец лежит в docs/art-ref/`);
   process.exit(0);
@@ -38,7 +40,7 @@ try {
 }
 for (const dir of ['art-src/raw', 'art-src/cut']) mkdirSync(dir, { recursive: true });
 for (const other of ['.jpg', '.png', '.webp']) rmSync(join('art-src/raw', name + other), { force: true });
-copyFileSync(file, join('art-src/raw', name + ext));
+writeFileSync(join('art-src/raw', name + ext), original);
 for (const p of parts) {
   writeFileSync(join('art-src/cut', `${p.name}.png`), p.data);
   console.log(`вырезано: ${p.name}`);
