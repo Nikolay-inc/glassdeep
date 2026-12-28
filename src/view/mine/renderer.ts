@@ -1,6 +1,6 @@
 import { LUMP_SHADE, MATERIALS, shadeOf } from '../../core/materials';
 import { ROWS, type MineSection } from '../../core/mine';
-import { EMPTY, W } from '../../core/sand';
+import { DIRT, EMPTY, W } from '../../core/sand';
 import type { Art } from '../art';
 import { Assets, SHEET, type Surface } from './assets';
 import { Batch } from './batch';
@@ -105,6 +105,8 @@ const GLOSS: Record<string, [number, number, number]> = {
 
 /** Песок мельче угля и руды. */
 const SCALE = [1, 0.62, 1.06, 1, 0.9];
+/** Яркость материала: уголь и железо должны различаться и без цвета. */
+const GAIN = [0.78, 0.85, 1.75, 1.4, 1.1];
 
 export class MineRenderer {
   readonly assets: Assets;
@@ -113,7 +115,7 @@ export class MineRenderer {
   lit = true;
   materials = true;
   /** Окружающий свет без ламп. */
-  ambient: [number, number, number] = [0.22, 0.217, 0.234];
+  ambient: [number, number, number] = [0.225, 0.22, 0.228];
   pieceCount = 0;
 
   private readonly g: Gl;
@@ -265,6 +267,10 @@ export class MineRenderer {
     bits.fill(0);
     this.pieces.clear();
     const top = this.quality.pieces;
+    s.veins.forEach((v, i) => {
+      const row = MATERIALS.indexOf(v.of);
+      if (bytes[v.y * W + v.x] === DIRT) this.stamp(this.pieces, v.x + 0.5, v.y + 0.5, v.size * SCALE[row], Math.sin(i * 2.4) * 0.75, row, i % 6, (0.72 + (i % 5) * 0.05) * GAIN[row], 0.85);
+    });
     for (let y = 0, k = 0; y < ROWS; y++) {
       const line = ((y / BH) | 0) * COLS;
       for (let x = 0; x < W; x++, k++) {
@@ -273,7 +279,7 @@ export class MineRenderer {
         bits[line + ((x / BW) | 0)] |= 1 << ((c >> 5) - 1);
         const shade = c & 31;
         const open = bytes[k - W] === EMPTY || bytes[k + W] === EMPTY || (x > 0 && bytes[k - 1] === EMPTY) || (x < W - 1 && bytes[k + 1] === EMPTY);
-        if (shade >= LUMP_SHADE) this.piece(x, y, c, 4.4 + (shade - LUMP_SHADE) * 0.75, top);
+        if (shade >= LUMP_SHADE) this.piece(x, y, c, 5 + (shade - LUMP_SHADE) * 1.1, top);
         else if (open) this.piece(x, y, c, 2 + (shade % 7) * 0.2, top);
       }
     }
@@ -299,10 +305,11 @@ export class MineRenderer {
   private piece(x: number, y: number, cell: number, size: number, top: number): void {
     if (this.pieces.count >= top) return;
     const shade = shadeOf(cell);
-    // Место в клетке и поворот постоянны, пока кусок лежит, а на ходу он катится.
-    const angle = shade * 2.4 + x * 0.31 + y * 0.23;
+    // Место и поворот постоянны, пока кусок лежит, а на ходу он качается.
+    // Свет на картинке нарисован слева сверху, поэтому далеко не поворачиваем.
+    const angle = Math.sin(shade * 2.4 + x * 0.9 + y * 0.6) * 0.75;
     const kind = (cell >> 5) - 1;
-    this.stamp(this.pieces, x + 0.5 + ((shade * 7) % 5) * 0.12 - 0.24, y + 0.5 + ((shade * 3) % 5) * 0.1 - 0.2, size * SCALE[kind], angle, kind, (shade * 5) % 6, 0.8 + (shade % 9) * 0.05, shade >= LUMP_SHADE ? 1 : 0.6);
+    this.stamp(this.pieces, x + 0.5 + ((shade * 7) % 5) * 0.12 - 0.24, y + 0.5 + ((shade * 3) % 5) * 0.1 - 0.2, size * SCALE[kind], angle, kind, (shade * 5) % 6, (0.8 + (shade % 9) * 0.05) * GAIN[kind], shade >= LUMP_SHADE ? 1 : 0.6);
   }
 
   stamp(batch: Batch, x: number, y: number, size: number, angle: number, row: number, column: number, bright: number, shadow: number): void {
@@ -388,6 +395,7 @@ export class MineRenderer {
       gl.uniform2f(u.sizeP, s.w, s.h);
       gl.uniform1f(u.id, id + 1);
       gl.uniform3f(u.gloss, ...GLOSS[name]);
+      gl.uniform1f(u.gain, GAIN[MATERIALS.indexOf(name)]);
       gl.uniform4f(u.heat, f.heat, 196, 236, 0);
       blocks.draw();
     });

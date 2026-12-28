@@ -99,9 +99,18 @@ export function depositRows(d: Plan['deposits'][number], scale: number, seed: nu
 
 const area = (rows: [number, number, number][]): number => rows.reduce((n, [, l, r]) => n + Math.max(0, r - l), 0);
 
+/** Вкрапление: кусок руды, вросший в породу у края залежи. Только для картинки, в бункер он не идёт. */
+export interface Vein {
+  of: Material;
+  x: number;
+  y: number;
+  size: number;
+}
+
 export interface Built {
   g: Uint8Array;
   hoppers: Hopper[];
+  veins: Vein[];
 }
 
 export function build(plan: Plan): Built {
@@ -147,6 +156,7 @@ export function build(plan: Plan): Built {
     return { cx, takes, cells, walls, need, line: Math.floor(cells[cells.length - need] / W), good: 0, bad: 0, full: false };
   });
 
+  const veins: Vein[] = [];
   plan.deposits.forEach((d, i) => {
     const share = plan.deposits.filter((o) => o.of === d.of).reduce((n, o) => n + o.rx * o.ry, 0);
     const need = hoppers.reduce((n, h) => n + (h.takes === d.of ? h.need : 0), 0) * SPARE * ((d.rx * d.ry) / share);
@@ -157,11 +167,24 @@ export function build(plan: Plan): Built {
       if (area(depositRows(d, mid, plan.seed * 31 + i)) < need) lo = mid;
       else hi = mid;
     }
-    for (const [y, l, r] of depositRows(d, hi, plan.seed * 31 + i)) {
+    const rows = depositRows(d, hi, plan.seed * 31 + i);
+    for (const [y, l, r] of rows) {
       for (let x = l; x < r; x++) if (y < CAVE - 6 && g[y * W + x] === DIRT) g[y * W + x] = cellOf(d.of, (rnd() * 32) | 0);
     }
+    // Край залежи рассыпается в породу: чем дальше, тем реже и мельче.
+    const spot = seeded(plan.seed * 53 + i);
+    const put = (x: number, y: number, far: number): void => {
+      veins.push({ of: d.of, x: Math.round(x), y: Math.round(y), size: 4.2 - far * 0.24 + spot() * 1.6 });
+    };
+    const reach = (): number => 0.5 + spot() ** 2 * 10;
+    for (const [y, l, r] of rows) {
+      if (spot() < 0.42) { const far = reach(); put(l - far, y + spot() * 4 - 2, far); }
+      if (spot() < 0.42) { const far = reach(); put(r + far, y + spot() * 4 - 2, far); }
+    }
+    const [top, left, right] = rows[rows.length - 1];
+    for (let x = left; x < right; x++) if (spot() < 0.4) { const far = reach(); put(x, top - far, far); }
   });
-  return { g, hoppers };
+  return { g, hoppers, veins: veins.filter((v) => v.x > 3 && v.x < SHAFT - 4 && v.y > 3 && v.y < CAVE - 9 && g[v.y * W + v.x] === DIRT) };
 }
 
 const sec = (t: number): number => Math.round(t * STEPS_PER_SECOND);
@@ -173,6 +196,7 @@ export type MinePhase = 'play' | 'melt' | 'done';
 /** Живой участок: физика, счёт бункеров и плавка. */
 export class MineSection {
   readonly grid: SandGrid;
+  readonly veins: readonly Vein[];
   readonly hoppers: Hopper[];
   phase: MinePhase = 'play';
   /** Шаги с начала фазы. */
@@ -182,6 +206,7 @@ export class MineSection {
     const b = build(plan);
     this.grid = new SandGrid(b.g, SIZE);
     this.hoppers = b.hoppers;
+    this.veins = b.veins;
   }
 
   tick(): void {

@@ -196,6 +196,7 @@ uniform sampler2D pile;uniform sampler2D pileN;
 uniform vec2 sizeP;
 uniform float id;
 uniform vec3 gloss;
+uniform float gain;
 uniform vec4 heat;
 float cell(vec2 q){return texture2D(cells,(floor(vec2(q.x,q.y-T))+.5)/N).r*255.;}
 float hash(vec2 q){return fract(sin(dot(q,vec2(41.31,289.17)))*43758.5453);}
@@ -204,12 +205,14 @@ void main(){
   vec2 w=bend(p);
   vec4 f=fieldAt(p+w*step(.02,fieldAt(p).r));
   float m=f.b/max(.02,1.-f.r)+(n4.b-.5)*.5;
-  if(m<.5)discard;
+  // Край россыпи у породы режет порода, а не клетки.
+  if(m<.5||f.r+(n4.b-.5)*1.6*f.r*(1.-f.r)>.58)discard;
   vec2 j=(n4.rg-.5)*2.6;
   float v=cell(p+j);if(v<31.5)v=cell(p+w);if(v<31.5)v=cell(p);
+  for(int i=0;i<8;i++){if(v>31.5)break;float a=float(i)*.785;v=cell(p+vec2(cos(a),sin(a))*1.5);}
   if(abs(floor(v/32.)-id)>.1)discard;
   float s=mod(v,32.)/31.;
-  vec3 c=texture2D(pile,p/sizeP).rgb;c*=c*(.78+.42*s);
+  vec3 c=texture2D(pile,p/sizeP).rgb;c*=c*(.78+.42*s)*gain;
   Lit l=litAt(gl_FragCoord.xy/Z);
   float ao=(.55+.45*smoothstep(.95,.35,f.r))*(.45+.75*n4.b);
   vec3 n=normalize(vec3((n4.rg*2.-1.)*1.05,.85));
@@ -239,7 +242,7 @@ void main(){
   float dark=smoothstep(.05,.75,under)*.62*k.w;
   if(max(c.a,dark)<.03)discard;
   vec3 a=c.rgb/max(c.a,.02);a*=a*k.z;
-  vec4 m=texture2D(sheetN,uv,.5);vec2 t=(m.rg*2.-1.)*1.05;
+  vec4 m=texture2D(sheetN,uv,1.);vec2 t=(m.rg*2.-1.)*.95;
   // Кусок повёрнут — поворачиваем и его рельеф.
   vec3 n=normalize(vec3(t.x*k.x-t.y*k.y,t.x*k.y+t.y*k.x,.8));
   Lit l=litAt(gl_FragCoord.xy/Z);
@@ -373,7 +376,7 @@ void main(){
   // Мягкое плечо: яркое не выгорает в белое пятно.
   c=c*(1.+c*.28)/(1.+c*.62);c*=1.16;
   float m=dot(c,vec3(.3,.59,.11));
-  c=mix(vec3(m),c,1.10);c=mix(c*vec3(.93,.99,1.12),c*vec3(1.05,1.,.93),smoothstep(.0,.22,m));
+  c=mix(vec3(m),c,1.10);c=mix(c*vec3(.96,.99,1.06),c*vec3(1.05,1.,.93),smoothstep(.0,.22,m));
   vec2 e=(uv-.5)*vec2(1.,1.08);float v=smoothstep(.34,.86,length(e));
   c*=1.-air.w*v;
   c=sqrt(max(c,0.));
