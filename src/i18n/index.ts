@@ -9,7 +9,10 @@ import ru from './ru.json';
 
 export type StringKey = keyof typeof en;
 /** en и ru лежат в основном файле игры, остальные языки загружаются по требованию. */
-export const LANGS = ['en', 'ru'] as const;
+export const LANGS = [
+  'en', 'ru', 'uk', 'de', 'fr', 'es', 'it', 'pt-BR', 'pt-PT', 'pl', 'nl', 'tr', 'cs', 'sk', 'ro', 'hu', 'bg', 'hr', 'sl', 'el', 'sv', 'da', 'nb', 'fi',
+  'lt', 'lv', 'et', 'kk', 'uz', 'az', 'ka', 'hy', 'be',
+] as const;
 export type Lang = (typeof LANGS)[number];
 export type Locale = Lang | 'qps';
 export const isLang = (s: unknown): s is Lang => typeof s === 'string' && (LANGS as readonly string[]).includes(s);

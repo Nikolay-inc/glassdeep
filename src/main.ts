@@ -1,7 +1,11 @@
-import '@fontsource/nunito/cyrillic-800.css';
-import '@fontsource/nunito/latin-800.css';
-import '@fontsource/nunito/cyrillic-900.css';
-import '@fontsource/nunito/latin-900.css';
+import '@fontsource/nunito/800.css';
+import '@fontsource/nunito/900.css';
+import '@fontsource/noto-sans/greek-800.css';
+import '@fontsource/noto-sans/greek-900.css';
+import '@fontsource/noto-sans-armenian/armenian-800.css';
+import '@fontsource/noto-sans-armenian/armenian-900.css';
+import '@fontsource/noto-sans-georgian/georgian-800.css';
+import '@fontsource/noto-sans-georgian/georgian-900.css';
 import './style.css';
 import Phaser from 'phaser';
 import { LAB_PLAN } from './core/mine';

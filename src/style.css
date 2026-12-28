@@ -1,4 +1,6 @@
 :root {
+  /* Греческого, армянского и грузинского в Nunito нет. */
+  --font: Nunito, "Noto Sans", "Noto Sans Armenian", "Noto Sans Georgian", system-ui, sans-serif;
   color-scheme: dark;
   --cream: #fff1da;
   --ink: #2d1a2e;
@@ -23,7 +25,7 @@ body {
   overscroll-behavior: none;
   background: #120d1f;
   color: var(--cream);
-  font: 800 16px/1.2 Nunito, system-ui, sans-serif;
+  font: 800 16px/1.2 var(--font);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -188,7 +190,7 @@ body {
   height: 14.5cqw;
   padding: 0;
   color: inherit;
-  font: 900 4.1cqw/1 Nunito, system-ui, sans-serif;
+  font: 900 4.1cqw/1 var(--font);
   text-shadow: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -308,7 +310,7 @@ body {
   border: 0;
   background: #17100b;
   color: #f4e4c4;
-  font: 900 4.6cqw/1 Nunito, system-ui, sans-serif;
+  font: 900 4.6cqw/1 var(--font);
   text-shadow: 0 0.5cqw 0.4cqw #000c;
   cursor: pointer;
 }
@@ -776,6 +778,20 @@ body {
   font-size: 5cqw;
 }
 
+#options .papers {
+  display: flex;
+  justify-content: center;
+  gap: 7cqw;
+  margin: 1cqw 0 0;
+}
+
+#options .papers a {
+  padding: 2cqw 1cqw;
+  color: #ffd98c;
+  font-size: 3.9cqw;
+  text-underline-offset: 0.8cqw;
+}
+
 /* Лавка: что внутри набора слева, цена справа. */
 #shop .offer {
   display: grid;
@@ -911,7 +927,7 @@ header + .row {
 }
 
 .row select {
-  max-width: 52cqw;
+  max-width: 60cqw;
   min-height: 10cqw;
   padding: 0 2.4cqw;
   border: 0.5cqw solid #6d4a26;
@@ -1027,7 +1043,7 @@ header + .row {
   border-radius: 1.6cqw;
   background: #120b07;
   color: #fff1da;
-  font: 800 max(16px, 4.4cqw) / 1.2 Nunito, system-ui, sans-serif;
+  font: 800 max(16px, 4.4cqw) / 1.2 var(--font);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -1248,7 +1264,7 @@ header + .row {
   background: linear-gradient(#8a5a1c, #5b3710);
   box-shadow: 0 1cqw 2cqw #000c, inset 0 0.4cqw 0.4cqw #ffffff2e;
   color: inherit;
-  font: 900 4.3cqw/1.1 Nunito, system-ui, sans-serif;
+  font: 900 4.3cqw/1.1 var(--font);
   text-shadow: inherit;
   cursor: pointer;
   pointer-events: auto;
@@ -1488,7 +1504,7 @@ header + .row {
   border-radius: 8px;
   background: #1c1613e6;
   color: var(--cream);
-  font: 800 13px/1 Nunito, system-ui, sans-serif;
+  font: 800 13px/1 var(--font);
   cursor: pointer;
 }
 

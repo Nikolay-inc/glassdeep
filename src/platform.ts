@@ -7,3 +7,5 @@ export const platform = (): 'ios' | 'android' | 'web' => Capacitor.getPlatform()
 
 /** Адрес игры в браузере: ссылки из писем в приложении ведут сюда. */
 export const WEB_URL = 'https://nikolay-inc.github.io/glassdeep/';
+/** Страницы из папки public/legal/. В приложении открываются в браузере телефона. */
+export const LEGAL_URL = `${WEB_URL}legal/`;

@@ -4,3 +4,6 @@ dist/
 *.local
 .env.app
 .claude/launch.json
+
+# Скриншоты и ролики для магазинов: пересобираются npm run store-shots и npm run promo
+artifacts/

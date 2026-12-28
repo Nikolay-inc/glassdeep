@@ -4,9 +4,9 @@ import { FINDS } from '../../core/finds';
 import { BUILDINGS } from '../../core/town';
 import type { World } from '../../core/world';
 import { Account } from '../../cloud/account';
-import { LANGS, t, type Lang } from '../../i18n';
+import { getLocale, LANGS, t, type Lang } from '../../i18n';
 import { askNotify, refusal } from '../../notify';
-import { isNative } from '../../platform';
+import { isNative, LEGAL_URL } from '../../platform';
 import { canChoose, choose } from '../../money/admob';
 import { Store } from '../../money/store';
 import { track } from '../../stats';
@@ -70,7 +70,20 @@ export class Options {
 
   private fill(): void {
     const shop = Store.available() ? [this.case(t('shop'), button('go', () => this.leave(), t('shop_open')))] : [];
-    this.box.replaceChildren(this.mine(), ...shop, this.switches(), this.profile(), make('p', 'version', this.host.version));
+    this.box.replaceChildren(this.mine(), ...shop, this.switches(), this.profile(), this.papers(), make('p', 'version', this.host.version));
+  }
+
+  /** Конфиденциальность и условия: оба магазина требуют их внутри игры. */
+  private papers(): HTMLElement {
+    const link = (page: string, name: string): HTMLElement => {
+      const a = make('a', '', name);
+      // Страницы на двух языках: русским сразу показываем русскую часть.
+      a.href = `${LEGAL_URL}${page}.html#${getLocale() === 'ru' ? 'ru' : 'en'}`;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      return a;
+    };
+    return make('p', 'papers', link('privacy', t('set_privacy')), link('terms', t('set_terms')));
   }
 
   /** Из настроек в лавку. */

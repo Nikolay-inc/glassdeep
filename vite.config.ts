@@ -17,6 +17,8 @@ export default defineConfig(({ command, isPreview, mode }) => ({
   base: mode === 'app' ? './' : command === 'build' || isPreview ? '/glassdeep/' : '/',
   define: { __VERSION__: JSON.stringify(`${version} (${build()})`) },
   build: { chunkSizeWarningLimit: 2000 },
+  // Сборки приложений и материалы магазинов игру в браузере не перезагружают.
+  server: { watch: { ignored: ['**/android/**', '**/ios/**', '**/artifacts/**', '**/docs/**'] } },
   // Тесты прогоняют мир целиком. На загруженной машине это дольше обычных пяти секунд.
   test: { include: ['tests/**/*.test.ts'], setupFiles: ['tests/setup.ts'], testTimeout: 60_000 },
 }));
