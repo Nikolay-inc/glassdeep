@@ -168,6 +168,15 @@ body {
   filter: brightness(0.85);
 }
 
+#collapse.armed {
+  animation: armed 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes armed {
+  from { filter: brightness(1) drop-shadow(0 1cqw 1.2cqw #000a); }
+  to { filter: brightness(1.55) drop-shadow(0 0 2.4cqw #ff4b2c); }
+}
+
 #mine-bar button:focus-visible {
   outline: 3px solid var(--sun);
   outline-offset: 2px;

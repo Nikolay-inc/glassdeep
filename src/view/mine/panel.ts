@@ -31,7 +31,25 @@ export class Panel {
     this.frame(collapse, 'ui_button_red', 0.3);
     this.ride = el('button', 'ride', ...this.icon('ic_mine'), this.rideName);
     this.frame(this.ride, 'ui_button', 0.3);
-    for (const [b, click] of [[collapse, onCollapse], [this.ride, onRide]] as const) {
+    // Обвал стирает работу, поэтому первый тап только спрашивает.
+    let armed = 0;
+    const calm = (): void => {
+      clearTimeout(armed);
+      armed = 0;
+      name.textContent = 'Обвал';
+      collapse.classList.remove('armed');
+    };
+    const ask = (): void => {
+      if (armed) {
+        calm();
+        onCollapse();
+        return;
+      }
+      name.textContent = 'Точно?';
+      collapse.classList.add('armed');
+      armed = window.setTimeout(calm, 2500);
+    };
+    for (const [b, click] of [[collapse, ask], [this.ride, onRide]] as const) {
       b.type = 'button';
       b.addEventListener('click', click);
     }
