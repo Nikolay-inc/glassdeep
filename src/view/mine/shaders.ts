@@ -19,7 +19,7 @@ uniform sampler2D wallN;
 vec4 fieldAt(vec2 p){return texture2D(field,vec2(p.x,p.y-T)/N);}
 vec4 wideAt(vec2 p){return texture2D(wide,vec2(p.x,p.y-T)/N);}
 /** Общий для породы и материалов изгиб края: крупные сколы. */
-vec2 bend(vec2 p){return (texture2D(wallN,p/19.).rg-.5)*3.4+(texture2D(wallN,p/61.+.37).rg-.5)*2.6;}
+vec2 bend(vec2 p){return (texture2D(wallN,p/23.,3.5).rg-.5)*4.4+(texture2D(wallN,p/61.+.37,3.).rg-.5)*3.;}
 `;
 
 const LIT = `
@@ -51,13 +51,15 @@ precision highp float;
 uniform sampler2D cells;
 uniform vec2 N;
 void main(){
-  vec2 p=gl_FragCoord.xy*.5;vec4 s=vec4(0.);float w=0.;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-    vec2 q=floor(p)+vec2(float(x),float(y))+.5;vec2 d=max(vec2(0.),1.6-abs(q-p));float k=d.x*d.y;
+  // Породу сглаживаем шире, чтобы на склонах не было лесенки из клеток, материал — уже, чтобы не терять тонкие струи.
+  vec2 p=gl_FragCoord.xy*.5;vec2 s=vec2(0.);float m=0.;float w=0.;float u=0.;
+  for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){
+    vec2 q=floor(p)+vec2(float(x),float(y))+.5;vec2 r=abs(q-p);
+    vec2 d=max(vec2(0.),2.4-r);float k=d.x*d.y;vec2 e=max(vec2(0.),1.6-r);float t=e.x*e.y;
     float v=texture2D(cells,q/N).r*255.;
-    s+=k*vec4(step(.5,v)*step(v,3.5),step(.5,v)*step(v,1.5),step(31.5,v),1.);w+=k;
+    s+=k*step(.5,v)*vec2(step(v,3.5),step(v,1.5));w+=k;m+=t*step(31.5,v);u+=t;
   }
-  gl_FragColor=s/w;
+  gl_FragColor=vec4(s/w,m/u,1.);
 }`;
 
 /** Широкое размытие поля: по нему темнеют углы и глубина. */
@@ -254,7 +256,7 @@ export const THING = `${HEAD}${SPACE}${LIT}${EMBER}
 varying vec2 uv;varying vec2 p;
 uniform sampler2D tex;uniform sampler2D texN;
 uniform vec4 tint;
-/** x — рельеф, y — блеск, z — за породой, w — сколько своего света у ярких мест. */
+/** x — рельеф, y — блеск, z — 1 за породой, 2 вмурован в неё, w — сколько своего света у ярких мест. */
 uniform vec4 look;
 uniform float flip;
 uniform float heat;
@@ -266,7 +268,13 @@ void main(){
   vec3 n=normalize(vec3(t,.9));
   Lit l=litAt(gl_FragCoord.xy/Z);
   float cover=1.;float ao=1.15;vec3 e=l.e;
-  if(look.z>.5){vec2 q=p+bend(p);float r=fieldAt(q).r;cover=1.-smoothstep(.42,.5,r);ao=mix(.75,.2,smoothstep(.2,.85,wideAt(p).r));e*=.25+l.wall*1.3;}
+  // Валун вмурован: порода неровно находит на его край.
+  if(look.z>1.5){
+    float full=0.;for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));vec2 q=uv+o*.075;full+=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.)*texture2D(tex,q).a*.125;}
+    float r=texture2D(wallN,p/33.,4.2).b*.6+texture2D(wallN,p/83.,3.).b*.4;
+    cover=smoothstep(-.02,.04,full-.60-(r-.5)*1.25);ao*=mix(.35,1.,smoothstep(.55,1.,full));
+  }
+  else if(look.z>.5){vec2 q=p+bend(p);float r=fieldAt(q).r;cover=1.-smoothstep(.42,.5,r);ao=mix(.75,.2,smoothstep(.2,.85,wideAt(p).r));e*=.25+l.wall*1.3;}
   vec3 col=shade(a,n,l,e,ao,look.y*(.3+m.b),18.);
   col+=a*hot*look.w*(.85+.25*sin(time*9.+p.x*.9)*sin(time*6.3+p.x*.31));
   if(heat>0.)col=mix(col,ember(heat*(.8+.35*m.b)+.06*sin(time*4.+p.x)),smoothstep(0.,.45,heat));

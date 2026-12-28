@@ -168,7 +168,7 @@ export class LabScene extends Phaser.Scene {
     const f: Frame = {
       time,
       section: this.section,
-      lamps: [{ x: l.x, y: l.y, z: 8, radius: 58, face: 1, color: [3.1 * k, 2.05 * k, 1.02 * k] }, ...smelter.lamps],
+      lamps: [{ x: l.x, y: l.y, z: 8, radius: 66, face: 1, color: [3.7 * k, 2.35 * k, 1.1 * k] }, ...smelter.lamps],
       beam: [l.dx, l.dy, l.focus],
       back: smelter.back,
       front: [...smelter.front, ...this.boulders()],
@@ -186,8 +186,8 @@ export class LabScene extends Phaser.Scene {
 
   private boulders(): Frame['front'] {
     return LAB_PLAN.boulders.flatMap((b, i) => [
-      { name: 'shadow', x: b.cx - b.rx * 1.42, y: b.cy - b.ry * 1.42, w: b.rx * 2.84, h: b.ry * 2.94 },
-      { name: `boulder_${i * 2 + 3}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.75, gloss: 0.25, tint: [1.75, 1.6, 1.45, 1] },
+      { name: 'shadow', x: b.cx - b.rx * 1.3, y: b.cy - b.ry * 1.25, w: b.rx * 2.6, h: b.ry * 2.6 },
+      { name: `boulder_${i * 2 + 3}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.9, gloss: 0.16, set: true, tint: [1.55, 1.25, 0.98, 1] },
     ]);
   }
 

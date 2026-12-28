@@ -40,6 +40,8 @@ export interface Thing {
   gloss?: number;
   /** За породой: видно только там, где прорыто. */
   behind?: boolean;
+  /** Вмурован в породу: она неровно находит на край. */
+  set?: boolean;
   /** Насколько светятся сами собой яркие места картинки. */
   glow?: number;
   /** Раскалён: 0 — холодный, 1 — белый. */
@@ -111,7 +113,7 @@ export class MineRenderer {
   lit = true;
   materials = true;
   /** Окружающий свет без ламп. */
-  ambient: [number, number, number] = [0.2, 0.198, 0.215];
+  ambient: [number, number, number] = [0.22, 0.217, 0.234];
   pieceCount = 0;
 
   private readonly g: Gl;
@@ -421,7 +423,7 @@ export class MineRenderer {
       gl.uniform4f(u.part, ...part);
       gl.uniform1f(u.flip, part[2] < 0 ? -1 : 1);
       gl.uniform4f(u.tint, ...(t.tint ?? [1, 1, 1, 1]));
-      gl.uniform4f(u.look, t.relief ?? 1.3, t.gloss ?? 0.35, t.behind ? 1 : 0, t.glow ?? 0);
+      gl.uniform4f(u.look, t.relief ?? 1.3, t.gloss ?? 0.35, t.set ? 2 : t.behind ? 1 : 0, t.glow ?? 0);
       gl.uniform1f(u.heat, t.heat ?? 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
