@@ -308,7 +308,7 @@ uniform float self;
 void main(){
   vec4 c=texture2D(tex,uv);if(c.a<.01)discard;
   if(self>1.5){float o=c.r*tint.a;gl_FragColor=vec4(sqrt(clamp(tint.rgb*(.75+.5*uv.y),0.,1.))*o,o);return;}
-  if(self>.5){gl_FragColor=vec4(sqrt(clamp(c.rgb*c.rgb*tint.rgb,0.,1.)),1.)*c.a;return;}
+  if(self>.5){vec3 q=c.rgb/c.a;gl_FragColor=vec4(sqrt(clamp(q*q*tint.rgb,0.,1.)),1.)*c.a*tint.a;return;}
   vec3 a=c.rgb/c.a;float hot=smoothstep(.10,.42,a.r-a.b)*smoothstep(.45,.85,a.r);
   a*=a*tint.rgb;if(look.w<0.)a*=1.+hot*look.w;
   vec4 m=texture2D(texN,uv);vec2 t=(m.rg*2.-1.)*look.x;t.x*=flip;

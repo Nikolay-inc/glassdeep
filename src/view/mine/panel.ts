@@ -1,4 +1,4 @@
-/** Панель из железа и латуни: глубина сверху, внизу «Обвал», прочность кирки и кнопка поездки по шахте. */
+/** Панель из железа и латуни: глубина сверху, внизу «Обвал», прочность кирки и «Вся шахта». */
 
 import { ART, artUrl, type Art } from '../art';
 
@@ -17,9 +17,8 @@ export class Panel {
   private readonly rideName = document.createElement('span');
   private shown = '';
   private left = '';
-  private up: boolean | null = null;
 
-  constructor(private readonly art: Art, onCollapse: () => void, onRide: () => void) {
+  constructor(private readonly art: Art, onCollapse: () => void, onMap: () => void) {
     const depth = el('div', 'mine-depth', ...this.icon('ic_depth'), this.depth);
     depth.setAttribute('role', 'status');
     depth.setAttribute('aria-label', 'Глубина');
@@ -49,7 +48,8 @@ export class Panel {
       collapse.classList.add('armed');
       armed = window.setTimeout(calm, 2500);
     };
-    for (const [b, click] of [[collapse, ask], [this.ride, onRide]] as const) {
+    this.rideName.textContent = 'Вся шахта';
+    for (const [b, click] of [[collapse, ask], [this.ride, onMap]] as const) {
       b.type = 'button';
       b.addEventListener('click', click);
     }
@@ -110,16 +110,20 @@ export class Panel {
     box.addEventListener('animationend', () => box.remove());
   }
 
-  /** metres — глубина, pick — сколько прочности осталось от 0 до 1, up — камера на поверхности. */
-  update(metres: number, pick: number, up: boolean): void {
+  /** Открыта «Вся шахта»: на панели остаётся только глубина и возврат. */
+  mapped(on: boolean): void {
+    document.getElementById('mine-hud')!.classList.toggle('mapped', on);
+    this.rideName.textContent = on ? 'Назад' : 'Вся шахта';
+  }
+
+  /** metres — глубина, pick — сколько прочности осталось от 0 до 1. */
+  update(metres: number, pick: number): void {
     const depth = `${Math.round(metres)} м`;
     if (depth !== this.shown) this.depth.textContent = this.shown = depth;
     const left = `${(pick * 100).toFixed(1)}%`;
-    if (left !== this.left) {
-      this.fill.style.width = this.left = left;
-      this.fill.classList.toggle('low', pick < 0.2);
-      this.pick.setAttribute('aria-valuenow', String(Math.round(pick * 100)));
-    }
-    if (up !== this.up) this.rideName.textContent = (this.up = up) ? 'В шахту' : 'Наверх';
+    if (left === this.left) return;
+    this.fill.style.width = this.left = left;
+    this.fill.classList.toggle('low', pick < 0.2);
+    this.pick.setAttribute('aria-valuenow', String(Math.round(pick * 100)));
   }
 }

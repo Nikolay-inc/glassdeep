@@ -47,7 +47,7 @@
 - `src/core/sections.ts` — чтение и проверка файлов участков.
 - `src/core/world.ts` — мир: участки, сон, запись ввода, сохранение, слитки.
 - `src/view/MineScene.ts` — игра и стенд: кадр, камера, события мира. `src/view/camera.ts`, `controls.ts` — движение и касания.
-- `src/view/mine/` — картинка: `renderer.ts` — порядок рисования и окно из трёх участков, `shaders.ts` — шейдеры, `smelter.ts` — плавильня одного участка, `lift.ts` — клеть, `town.ts` — поверхность, `strata.ts` — пласты породы, `panel.ts` — панель, `fx.ts` — частицы, `quality.ts` — уровни качества, `assets.ts` — текстуры, `switches.ts` — кнопки стенда.
+- `src/view/mine/` — картинка: `renderer.ts` — порядок рисования и окно из трёх участков, `shaders.ts` — шейдеры, `smelter.ts` — плавильня одного участка, `lift.ts` — клеть, `town.ts` — поверхность, `strata.ts` — пласты породы, `panel.ts` — панель, `map.ts` — «Вся шахта», `sound.ts` — звук, `fx.ts` — частицы, `quality.ts` — уровни качества, `assets.ts` — текстуры, `switches.ts` — кнопки стенда.
 - `scripts/cut.mjs` — вырезание по типам, `scripts/art.mjs` — сборка картинок и карт рельефа, `scripts/art-list.mjs` — разбор ART.md.
 - `tests/fixtures/run-*.json` — прохождения, записанные в браузере. Меняешь физику или участки — запиши заново через `?rec=1`.
 

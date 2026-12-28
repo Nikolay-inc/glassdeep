@@ -7,11 +7,12 @@ import { CELL, Camera, GROUND } from './camera';
 import { Controls } from './controls';
 import { Fx } from './mine/fx';
 import { Lift } from './mine/lift';
+import { MineMap } from './mine/map';
 import { Panel } from './mine/panel';
 import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
 import { MineRenderer, type Frame, type Lamp, type Thing } from './mine/renderer';
 import { LIGHTS } from './mine/shaders';
-import { INGOT, LOADED, Smelter, drawn } from './mine/smelter';
+import { INGOT, LOADED, Smelter, drawn, haul } from './mine/smelter';
 import { Sound } from './mine/sound';
 import { layerNear } from './mine/strata';
 import { Switches } from './mine/switches';
@@ -22,6 +23,8 @@ const MAX_STEPS = 8;
 /** Участок просыпается чуть раньше, чем попадает на экран. */
 const WAKE = 20;
 const SAVE_EVERY = 3;
+/** Подсказка: сколько ждать, сколько кирка едет и сколько отдыхает, секунды. */
+const HINT = { wait: 1.6, move: 2.4, pause: 1, step: 8 } as const;
 
 export interface Start {
   world: World;
@@ -50,6 +53,7 @@ export class MineScene extends Phaser.Scene {
   readonly picker = new QualityPicker(LEVELS.find((l) => l === new URLSearchParams(location.search).get('q')) ?? null);
   private readonly smelters = new Map<number, Smelter>();
   private hud!: Panel;
+  map!: MineMap;
   private last = 0;
   private debt = 0;
   private savedAt = 0;
@@ -59,6 +63,9 @@ export class MineScene extends Phaser.Scene {
   /** Слиток готов: сколько секунд прошло и с какого участка. */
   private leaving: { section: number; t: number; sent: boolean } | null = null;
   private show: { lines: Point[][]; line: number; at: number } | null = null;
+  /** Подсказка новичку: где сейчас кирка-призрак и насколько она видна. */
+  private hint: { x: number; y: number; alpha: number; trail: Point[] } | null = null;
+  private idle = 0;
   private counters = { since: 0, frames: 0, sim: 0, draw: 0, worst: 0 };
 
   constructor(private readonly start: Start) {
@@ -96,7 +103,11 @@ export class MineScene extends Phaser.Scene {
       },
       press: () => world.skip(),
     });
-    this.hud = new Panel(art, () => this.collapse(), () => this.view.goTo(this.view.cy < this.view.frame(0) - 20 ? this.view.frame(world.current) : this.view.town, 1.2));
+    this.hud = new Panel(art, () => this.collapse(), () => this.map.toggle());
+    this.map = new MineMap(this.mapHost(), (on) => {
+      this.controls.cancel();
+      this.hud.mapped(on);
+    });
     if (this.start.lab) new Switches(this);
     this.resetLamp();
     this.lift.y = this.lift.dock(world.current);
@@ -109,6 +120,54 @@ export class MineScene extends Phaser.Scene {
     window.addEventListener('pagehide', save);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
     this.last = performance.now();
+  }
+
+  private mapHost(): ConstructorParameters<typeof MineMap>[0] {
+    const { world, view, start } = this;
+    const at = (): number => (view.cy < view.frame(0) - 20 ? -1 : view.focus);
+    return {
+      get open() {
+        return world.current + 1;
+      },
+      get at() {
+        return at();
+      },
+      stamp: (i) => (i < 0 ? 'town' : `${world.section(i)!.grid.changes}/${world.section(i)!.phase}`),
+      picture: (i) => this.picture(i),
+      icon: (name) => start.art.image(name),
+      loot: (i) => {
+        const s = world.section(i)!;
+        return s.won ? haul(s).map(({ icon, n }) => ({ icon: start.art.image(icon), n })) : [];
+      },
+      go: (i) => {
+        const to = i < 0 ? view.town : view.frame(i);
+        // Издалека летим быстрее, но не дольше пары секунд.
+        view.goTo(to, Math.min(1.8, 0.5 + Math.abs(to - view.cy) / 900));
+      },
+    };
+  }
+
+  /** Снимок города (−1) или участка для «Всей шахты». */
+  private picture(i: number): HTMLCanvasElement {
+    const { world, town, lift, fx } = this;
+    const time = performance.now() / 1000;
+    const [left, top, rows] = i < 0 ? [18, -112, 112] : [0, i * ROWS, ROWS];
+    // Сверху заглядывает низ соседнего участка: рельсы и свет.
+    const shown = i < 0 ? [] : [i - 1, i].map((k) => world.section(k)).filter((s) => s !== null).map((s) => new Smelter(s));
+    for (const m of shown) {
+      m.fire = m.lit || m.done ? 0.4 : 0.08;
+      m.update(time, 0, fx, lift);
+    }
+    if (i < 0) town.update(GROUND, left, time, 0, fx);
+    const shaft = lift.draw(top, top + rows, time);
+    const f: Frame = {
+      ...this.frame(time, top, rows, shown, shaft),
+      heat: () => 0,
+      town: i > 0 ? [] : town.things,
+      shimmer: [0, 34, 0],
+      shake: [0, 0],
+    };
+    return this.mine.snapshot({ left, top, cellsPerPixel: 0.5, width: W * 2, height: rows * 2 }, f);
   }
 
   private resize(): void {
@@ -218,19 +277,45 @@ export class MineScene extends Phaser.Scene {
     for (const e of world.takeEvents()) this.on(e);
 
     this.carry(dt);
+    this.teach(dt);
     this.light(dt);
     this.town.update(GROUND, view.left, now / 1000, dt, fx);
     this.stage(now / 1000, dt);
     this.shake *= Math.exp(-dt * 7);
     fx.step(dt, now / 1000);
-    this.hud.update(world.metres, world.section(view.focus)!.pickLeft, view.cy < view.frame(0) - 20);
+    this.hud.update(world.metres, world.here.pickLeft);
     this.measure(now);
     if (now - this.savedAt > SAVE_EVERY * 1000) this.save(false);
   }
 
+  /** На первом участке кирка сама показывает путь от песка к бункеру, пока игрок не копнул. */
+  private teach(dt: number): void {
+    const { world, controls } = this;
+    const s = world.here;
+    const waits = s.index === 0 && !s.won && s.phase === 'play' && s.dug === 0 && !controls.brush && !this.map.shown && !this.start.lab;
+    this.idle = waits ? this.idle + dt : 0;
+    this.hint = null;
+    const t = (this.idle - HINT.wait) % (HINT.move + HINT.pause);
+    if (this.idle < HINT.wait || t > HINT.move) return;
+    const line = s.plan.solution[0];
+    const spans = line.slice(1).map(([x, y], i) => Math.hypot(x - line[i][0], y - line[i][1]));
+    const at = (way: number): Point => {
+      let i = 0;
+      while (i < spans.length - 1 && way > spans[i]) way -= spans[i++];
+      const [[ax, ay], [bx, by]] = [line[i], line[i + 1]];
+      const q = Math.min(1, way / spans[i]);
+      return [ax + (bx - ax) * q, ay + (by - ay) * q];
+    };
+    const k = t / HINT.move;
+    const gone = k * k * (3 - 2 * k) * spans.reduce((a, b) => a + b, 0);
+    const [x, y] = at(gone);
+    const trail = Array.from({ length: Math.floor(gone / HINT.step) }, (_, i) => at(i * HINT.step));
+    this.hint = { x, y, trail, alpha: Math.min(1, t * 4, (HINT.move - t) * 4) };
+  }
+
   private light(dt: number): void {
     const l = this.lamp;
-    const at = this.controls.brush;
+    const at = this.controls.brush ?? this.hint;
     if (at) {
       l.x += (at.x - l.x) * Math.min(1, dt * 16);
       l.y += (at.y - l.y) * Math.min(1, dt * 16);
@@ -299,37 +384,51 @@ export class MineScene extends Phaser.Scene {
       if (e.first) {
         this.audio.ingot();
         const { left, top } = this.view;
-        this.hud.gain(s.gains().map(({ of, n }) => ({ icon: `ingot_${INGOT[of]}`, n })), (112 - left) / W, (y0 + 232 - top) / W);
+        this.hud.gain(haul(s), (112 - left) / W, (y0 + 232 - top) / W);
       }
       this.save(true);
     }
   }
 
-  private paint(): void {
-    const t0 = performance.now();
-    const time = t0 / 1000;
-    const { view: v, lamp: l, smelters } = this;
+  /** Кадр мира между строками top и top + rows. */
+  private frame(time: number, top: number, rows: number, shown: Smelter[], shaft: ReturnType<Lift['draw']>): Frame {
+    const l = this.lamp;
     const k = l.power * (1 + 0.04 * Math.sin(time * 11) + 0.03 * Math.sin(time * 17.3));
-    const shown = [...smelters.values()];
-    const bottom = v.top + v.rows;
-    const shaft = this.lift.draw(v.top, bottom, time);
-    const main = smelters.get(v.focus);
-    const f: Frame = {
+    const lamp: Lamp = { x: l.x, y: l.y, z: 8, radius: 66, face: 1, color: [3.7 * k, 2.35 * k, 1.1 * k] };
+    return {
       time,
       section: (i) => this.world.section(i),
-      heat: (i) => smelters.get(i)?.heat ?? 0,
-      lamps: this.seen([{ x: l.x, y: l.y, z: 8, radius: 66, face: 1, color: [3.7 * k, 2.35 * k, 1.1 * k] }, ...shown.flatMap((m) => m.lamps), ...shaft.lamps, ...this.town.lamps]),
+      heat: (i) => this.smelters.get(i)?.heat ?? 0,
+      lamps: this.near(lamp, [...shown.flatMap((m) => m.lamps), ...shaft.lamps, ...this.town.lamps], top, rows),
       beam: [l.dx, l.dy, l.focus],
       back: [...shown.flatMap((m) => m.back), ...shaft.back],
-      front: [...shown.flatMap((m) => m.front), ...shaft.front, ...this.near(shown)],
+      front: [...shown.flatMap((m) => m.front), ...shaft.front],
       metal: shown.flatMap((m) => m.metal),
       ground: GROUND,
-      town: v.top < GROUND + 4 ? this.town.things : [],
-      shimmer: [(main?.y0 ?? 0) + 232, 34, main ? 0.2 + main.fire * 1.5 : 0],
-      layer: layerNear(v.cy),
+      town: top < GROUND + 4 ? this.town.things : [],
+      shimmer: [0, 34, 0],
+      layer: layerNear(top + rows / 2),
       shake: [Math.sin(time * 61) * this.shake * 0.5, Math.cos(time * 53) * this.shake * 0.5],
       fx: this.fx,
     };
+  }
+
+  private paint(): void {
+    // Мир закрыт лентой: видеокарта занята её снимками.
+    if (this.map.shown) return void this.map.update();
+    const t0 = performance.now();
+    const time = t0 / 1000;
+    const { view: v, smelters } = this;
+    const shown = [...smelters.values()];
+    const f = this.frame(time, v.top, v.rows, shown, this.lift.draw(v.top, v.top + v.rows, time));
+    if (this.hint) {
+      const { x, y, alpha, trail } = this.hint;
+      for (const [dx, dy] of trail) f.front.push({ name: 'dot', x: dx - 3, y: dy - 3, w: 6, h: 6, self: 1, tint: [1, 1, 1, alpha] });
+      f.front.push({ name: 'ic_pickaxe', x: x - 8, y: y - 9, w: 32, h: 32, self: 1, tint: [2.7, 2.5, 2.2, alpha] });
+    }
+    f.front.push(...this.blurred(shown));
+    const main = smelters.get(v.focus);
+    if (main) f.shimmer = [main.y0 + 232, 34, 0.2 + main.fire * 1.5];
     this.mine.draw({ left: v.left, top: v.top, cellsPerPixel: 1 / CELL, width: v.width, height: v.height }, f);
     if (this.sync) this.mine.wait();
     this.counters.draw += performance.now() - t0;
@@ -339,16 +438,15 @@ export class MineScene extends Phaser.Scene {
     }
   }
 
-  /** Лампы, чей свет попадает на экран. Мест в шейдере дюжина, поэтому берём ближние к середине. */
-  private seen(lamps: Lamp[]): Lamp[] {
-    const { top, rows, cy } = this.view;
-    const [first, ...rest] = lamps;
+  /** Лампы, чей свет попадает в кадр. Мест в шейдере дюжина, поэтому берём ближние к середине. */
+  private near(lamp: Lamp, rest: Lamp[], top: number, rows: number): Lamp[] {
+    const mid = top + rows / 2;
     // Первым всегда идёт фонарь: только у него есть луч.
-    return [first, ...rest.filter((l) => l.y + l.radius > top && l.y - l.radius < top + rows).sort((a, b) => Math.abs(a.y - cy) - Math.abs(b.y - cy))].slice(0, LIGHTS);
+    return [lamp, ...rest.filter((l) => l.y + l.radius > top && l.y - l.radius < top + rows).sort((a, b) => Math.abs(a.y - mid) - Math.abs(b.y - mid))].slice(0, LIGHTS);
   }
 
   /** Камни у самой камеры: тёмные, не в фокусе, чуть сдвигаются вслед за фонарём и прокруткой. */
-  private near(shown: Smelter[]): Thing[] {
+  private blurred(shown: Smelter[]): Thing[] {
     const dx = (90 - this.lamp.x) * 0.05;
     return shown.map(({ y0 }, i) => {
       const y = y0 + ROWS + 6;

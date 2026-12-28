@@ -23,6 +23,13 @@ export const flicker = (time: number, n: number): number =>
 /** Чем становится руда в форме. */
 export const INGOT = { coal: 'coal', quartz: 'glass', iron: 'iron', copper: 'copper', gold: 'gold' } as const;
 
+/** Добыча участка по видам слитков: два бункера песка — одно число. */
+export function haul(s: MineSection): { icon: string; n: number }[] {
+  const sum = new Map<string, number>();
+  for (const { of, n } of s.gains()) sum.set(`ingot_${INGOT[of]}`, (sum.get(`ingot_${INGOT[of]}`) ?? 0) + n);
+  return [...sum].map(([icon, n]) => ({ icon, n }));
+}
+
 /** Через сколько секунд после плавки слиток лежит в клети и она может ехать. */
 export const LOADED = 1.9;
 
@@ -71,6 +78,10 @@ export class Smelter {
         this.fixed.push({ name: `lump_${h.takes}_${n}`, x: h.cx + dx - size / 2, y: HOPPER_TOP + dy - size / 2, w: size, h: size, tint, relief: 0.8, gloss: 0.1 });
       }
     }
+  }
+
+  get done(): boolean {
+    return this.s.phase === 'done';
   }
 
   /** Топка полна угля — печь горит. */
@@ -268,7 +279,17 @@ export function drawn(beam: Picture, stone: Picture): { name: string; image: HTM
     c.fillStyle = g;
     c.fillRect(0, 0, 128, 128);
   });
-  const out = [{ name: 'mark', image: mark }, { name: 'badge', image: badge }, { name: 'dark', image: dark }, { name: 'shadow', image: shadow }];
+  // Точка пунктира, которым кирка-призрак показывает путь.
+  const dot = make(48, 48, (c) => {
+    const g = c.createRadialGradient(24, 24, 4, 24, 24, 24);
+    g.addColorStop(0, 'rgba(255,238,196,1)');
+    g.addColorStop(0.34, 'rgba(255,214,128,.95)');
+    g.addColorStop(0.42, 'rgba(255,170,60,.35)');
+    g.addColorStop(1, 'rgba(255,150,40,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 48, 48);
+  });
+  const out = [{ name: 'dot', image: dot }, { name: 'mark', image: mark }, { name: 'badge', image: badge }, { name: 'dark', image: dark }, { name: 'shadow', image: shadow }];
   if (stone) {
     // Не в фокусе: сжимаем в крошку и растягиваем обратно.
     const tiny = make(30, 24, (c) => {

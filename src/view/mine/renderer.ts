@@ -85,6 +85,8 @@ export interface Frame {
   layer: readonly [number, number];
   shake: readonly [number, number];
   fx: Fx;
+  /** Снимок для «Всей шахты»: углы не темнеют, иначе между участками видны полосы. */
+  flat?: boolean;
 }
 
 /** Что рисовать. Стенд переключает это кнопками, игра — по скорости телефона. */
@@ -254,6 +256,27 @@ export class MineRenderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Тот же кадр, но маленький и на отдельном холсте. Экран после этого надо перерисовать. */
+  snapshot(v: View, f: Frame): HTMLCanvasElement {
+    const gl = this.g.gl;
+    const q = this.quality;
+    this.quality = { ...QUALITY.high, light: 2, haze: false, shimmer: false, glow: false };
+    this.draw(v, { ...f, flat: true });
+    this.quality = q;
+    const [w, h] = [Math.round(v.width), Math.round(v.height)];
+    const data = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [w, h];
+    const c = canvas.getContext('2d')!;
+    const image = c.createImageData(w, h);
+    // Видеокарта отдаёт строки снизу вверх.
+    for (let y = 0; y < h; y++) image.data.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    for (let k = 3; k < image.data.length; k += 4) image.data[k] = 255;
+    c.putImageData(image, 0, 0);
+    return canvas;
   }
 
   /** Дождаться видеокарты: только для замеров, в игре это тормозило бы. */
@@ -562,7 +585,7 @@ export class MineRenderer {
     g.bind(1, glow[1].texture, u.glow);
     g.bind(5, glow[2].texture, u.glow2);
     gl.uniform4f(u.screen, v.width, v.height, 0, 0);
-    gl.uniform4f(u.air, +(quality.shimmer && f.shimmer[2] > 0), +(quality.haze && this.lit), +quality.glow, 0.62);
+    gl.uniform4f(u.air, +(quality.shimmer && f.shimmer[2] > 0), +(quality.haze && this.lit), +quality.glow, f.flat ? 0 : 0.62);
     gl.uniform4f(u.hot, 0, ...f.shimmer);
     g.fill();
   }
