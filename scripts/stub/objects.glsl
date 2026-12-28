@@ -19,6 +19,8 @@ uniform float WIN;    // 1 — рисуем только маску окон
 #define HAIR 15
 #define SHIRT 16
 #define YELLOW 17
+#define RED 18
+#define DIAL 19
 
 float n3(vec3 p){ivec3 i=ivec3(floor(p));vec3 f=fract(p);f=f*f*(3.-2.*f);
   #define W3(a,b,c) r1(ivec3(i.x+a,i.y+b,i.z*131+c*131))
@@ -161,7 +163,33 @@ vec2 ingot(vec3 p,int kind){vec2 h=vec2(9.,0.);
   if(kind==0){for(float i=-2.;i<3.;i++)ADD(box(p-vec3(.03*sin(i*4.),i*.125-.08,.0),vec3(.92,.045,.4),.02),PANE);ADD(box(p-vec3(0,-.42,0),vec3(1.,.05,.45),.02),PLANK);return h;}
   if(kind==5){vec3 q=p-vec3(0,-.08,0);float r=length(q/vec3(.62,.44,.44))*.44-.44+.03*sin(q.x*17.)*smoothstep(.0,.4,q.y);ADD(max(r,-q.y-.36),CLOTH+30);for(float i=0.;i<9.;i++)ADD(length((p-vec3(-.36+.09*i,.30+.06*sin(i*2.7),.06*cos(i*3.)))/vec3(1.,.8,1.))-.115,DARK);return h;}
   float d=wedge(p,vec3(1.,.36,.46),.80);d=max(d,-box(p-vec3(0,.40,0),vec3(.56,.07,.18),.03));ADD(d,20+kind);return h;}
-vec2 scene(vec3 p){if(K>=20)return ingot(p,K-20);
+// Панель: пластины с латунным кантом и заклёпками. b — полуразмер, r — скругление.
+float slab(vec3 p,vec2 b,float r,float t){vec2 q=abs(p.xy)-b+r;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-r;vec2 w=vec2(d,abs(p.z)-t);return min(max(w.x,w.y),0.)+length(max(w,0.))-.012;}
+vec2 plate(vec3 p,vec2 b,float r,float rim,int m,float nails){vec2 h=vec2(9.,0.);
+  ADD(slab(p,b-rim,max(.01,r-rim),.05)+.004*f3(p*9.,3),m);
+  ADD(max(slab(p-vec3(0,0,.035),b,r,.06),-slab(p-vec3(0,0,.05),b-rim,max(.01,r-rim),.3)),BRASS);
+  vec2 q=abs(p.xy)-(b-rim-.085);if(nails>.5)ADD(length(vec3(q,p.z-.06)/vec3(1,1,.7))-.036,IRON);
+  if(nails>1.5)ADD(length(vec3(repn(p.x,.33,floor((b.x-.3)/.33)),q.y,p.z-.06)/vec3(1,1,.7))-.030,IRON);
+  if(nails>2.5)ADD(length(vec3(q.x,repn(p.y,.33,floor((b.y-.3)/.33)),p.z-.06)/vec3(1,1,.7))-.030,IRON);return h;}
+vec2 ui(vec3 p,int k){vec2 h=vec2(9.,0.);
+  if(k==0)return plate(p,vec2(1.18,.40),.13,.050,IRON,1.);if(k==1)return plate(p,vec2(1.18,.40),.13,.050,RED,1.);
+  if(k==2)return plate(p,vec2(.90,.90),.90,.070,IRON,0.);if(k==3)return plate(p,vec2(.94,.94),.12,.050,IRON,3.);if(k==4)return plate(p,vec2(1.55,.32),.10,.035,IRON,2.);
+  ADD(max(slab(p,vec2(1.86,.17),.17,.06),-slab(p-vec3(0,0,.10),vec2(1.76,.115),.115,.09)),IRON);ADD(slab(p+vec3(0,0,.05),vec2(1.78,.13),.12,.02),DARK);
+  for(float s=-1.;s<2.;s+=2.){ADD(slab(p-vec3(1.80*s,0,.03),vec2(.13,.21),.05,.09),BRASS);ADD(length(p-vec3(1.80*s,.12,.13))-.024,IRON);ADD(length(p-vec3(1.80*s,-.12,.13))-.024,IRON);}
+  return h;}
+float rock(vec3 p,float r,float s){return (length(p)-r+.16*r*(f3(p*2.6/r+s,3)-.5)*2.)*.6;}
+vec2 icon(vec3 p,int k){vec2 h=vec2(9.,0.);
+  if(k==0){vec3 q=p;q.xy=rot(.72)*q.xy;ADD(box(q-vec3(0,-.14,0),vec3(.075,.86,.06),.04),WOOD);
+    float a=atan(q.x,q.y+.62);float w=mix(.13,.02,smoothstep(.1,.68,abs(a)));ADD(max(box(vec3(length(q.xy+vec2(0,.62))-1.30,0.,q.z),vec3(w,1.,w*.8),.02),abs(a)-.70)*.7,RUST);ADD(box(q-vec3(0,.68,0),vec3(.14,.17,.12),.03),IRON);return h;}
+  if(k==1){ADD(rock(p-vec3(-.34,.42,0),.40,1.),STONE);ADD(rock(p-vec3(.40,.10,.1),.44,5.),STONE);ADD(rock(p-vec3(-.28,-.46,.1),.46,9.),STONE);ADD(rock(p-vec3(.50,-.66,0),.22,3.),STONE);ADD(rock(p-vec3(.36,.74,0),.17,7.),STONE);return h;}
+  if(k==2){float o=max(slab(p-vec3(0,-.20,0),vec2(.62,.66),.5,.3),-p.y-.84);ADD(rock(p-vec3(0,-.10,-.30),1.02,4.)+.02,STONE);h.x=max(h.x,-slab(p-vec3(0,-.30,.4),vec2(.50,.62),.12,.9));h.x=max(h.x,-p.y-.84);
+    ADD(box(p-vec3(0,-.30,-.42),vec3(.6,.6,.02),.01),DARK);ADD(bar(p,vec2(-.52,-.84),vec2(-.46,.32),.50,.085,.09),WOOD);ADD(bar(p,vec2(.52,-.84),vec2(.46,.32),.50,.085,.09),WOOD);ADD(bar(p,vec2(-.70,.36),vec2(.70,.36),.52,.10,.11),WOOD);
+    ADD(bar(p,vec2(-.26,-.86),vec2(-.13,-.36),.44,.035,.04),RUST);ADD(bar(p,vec2(.26,-.86),vec2(.13,-.36),.44,.035,.04),RUST);for(float i=0.;i<4.;i++)ADD(box(p-vec3(0,-.80+.13*i,.40),vec3(.36-.05*i,.026,.05),.01),PLANK);return h;}
+  if(k==3){ADD(cylz(p,.92,.08)-.03,24);h.x=max(h.x,-(cylz(p-vec3(0,0,.12),.74,.05)-.01));vec3 q=p-vec3(0,0,.05);q.xy=rot(.72)*q.xy;ADD(box(q-vec3(0,-.08,0),vec3(.055,.50,.05),.02),24);float a=atan(q.x,q.y+.45);ADD(max(box(vec3(length(q.xy+vec2(0,.45))-.84,0.,q.z),vec3(mix(.075,.02,smoothstep(.1,.6,abs(a))),1.,.06),.02),abs(a)-.62)*.7,24);return h;}
+  if(k==4){ADD(cylz(p,.86,.12)-.03,BRASS);h.x=max(h.x,-(cylz(p-vec3(0,0,.16),.70,.10)));ADD(cylz(p-vec3(0,0,.03),.71,.03),DIAL);ADD(bar(p,vec2(0,0),vec2(.34,-.40),.10,.032,.02),RED);ADD(cylz(p-vec3(0,0,.10),.075,.05)-.01,BRASS);
+    for(float i=0.;i<9.;i++){float a=2.36+i*.589;vec2 d=vec2(cos(a),sin(a));ADD(bar(p,d*.55,d*.66,.075,.017,.012),DARK);}return h;}
+  ADD(box(p-vec3(0,-.30,0),vec3(.62,.50,.18),.08),IRON);ADD(max(abs(length((p.xy-vec2(0,.20))*vec2(1.,.8))-.42)-.075+max(0.,abs(p.z)-.05),.18-p.y),RUST);ADD(cylz(p-vec3(0,-.24,.18),.13,.03)-.01,BRASS);ADD(cylz(p-vec3(0,-.22,.20),.05,.04),DARK);ADD(box(p-vec3(0,-.36,.21),vec3(.028,.12,.03),.005),DARK);return h;}
+vec2 scene(vec3 p){if(K>=40)return icon(p,K-40);if(K>=30)return ui(p,K-30);if(K>=20)return ingot(p,K-20);
   if(K==0)return lantern(p);if(K==1)return support(p);if(K==2)return cart(p);if(K==3)return mould(p);if(K==4)return spout(p);if(K==5)return lift(p);
   if(K==6)return beam(p);if(K==7)return rails(p);if(K==8)return chain(p);if(K==9)return headframe(p);if(K==10)return smelter(p);if(K==11)return house(p);if(K==12)return man(p);return hatch(p);}
 
@@ -171,12 +199,13 @@ float height(vec3 p,int m){
   if(m==BRICK){vec2 b=vec2(p.x+p.z,p.y)*vec2(11.,24.);b.x+=.5*mod(floor(b.y),2.);vec2 f=abs(fract(b)-.5);float j=smoothstep(.5,.40,f.x)*smoothstep(.5,.34,f.y);return j*.012+f3(p*30.,3)*.010;}
   if(m==ROOF)return .010*sin(p.x*62.)+f3(p*20.,3)*.008;
   if(m==STONE)return f3(p*9.,4)*.05;if(m==CLOTH||m==SHIRT)return f3(p*vec3(7.,4.,7.),3)*.05;if(m==HAIR)return f3(p*vec3(38.,9.,38.),3)*.04;
+  if(m==IRON&&K>=30&&K<40)return f3(p*9.,4)*.007+f3(p*60.,2)*.0016;
   if(m==IRON||m==RUST)return f3(p*16.,4)*.018+f3(p*60.,2)*.004;return f3(p*22.,2)*.003;}
 Mat look(vec3 p,int m){
   float a=f3(p*6.,4),b=f3(p*28.,3);Mat r=Mat(vec3(.3),.1,12.,1.,0.);
   if(m==WOOD){bool up=(K==1&&abs(p.x)>.6&&p.y<.68)||K==9;vec3 q=up?p.yxz:p;float g=f3(q*vec3(2.5,34.,34.),4);r.c=mix(vec3(.060,.037,.022),vec3(.235,.150,.088),smoothstep(.25,.75,g))*(.65+.7*a);r.gloss=.10;}
   else if(m==PLANK){float s=floor(p.x*13.),e=abs(fract(p.x*13.)-.5);float g=f3(vec3(p.x*40.,p.y*3.+s*7.,s),4);r.c=mix(vec3(.075,.056,.042),vec3(.21,.160,.118),g)*(.7+.6*r1(ivec3(int(s),3,4)))*mix(.25,1.,smoothstep(.5,.44,e));}
-  else if(m==IRON){float u=smoothstep(.52,.68,a*.7+b*.35);r.c=mix(vec3(.060,.058,.060),vec3(.105,.050,.027),u);r.gloss=mix(.55,.12,u);r.power=22.;}
+  else if(m==IRON){float u=smoothstep(.52,.68,a*.7+b*.35);r.c=mix(vec3(.060,.058,.060),vec3(.105,.050,.027),u);r.gloss=mix(.55,.12,u);r.power=22.;if(K>=30&&K<40)r.c*=.42;}
   else if(m==RUST){float u=smoothstep(.40,.62,a*.7+b*.35);r.c=mix(vec3(.070,.052,.042),vec3(.155,.068,.034),u);r.gloss=mix(.40,.10,u);r.power=18.;}
   else if(m==BRASS){r.c=mix(vec3(.27,.17,.055),vec3(.09,.060,.030),smoothstep(.45,.7,a));r.gloss=.9;r.power=34.;}
   else if(m==GLASS){r.c=vec3(.55,.36,.14);r.gloss=1.;r.power=60.;}
@@ -191,15 +220,39 @@ Mat look(vec3 p,int m){
   else if(m==SHIRT){float k=smoothstep(.42,.5,abs(fract(p.x*9.)-.5))*.5+smoothstep(.42,.5,abs(fract(p.y*9.)-.5))*.5;r.c=mix(vec3(.22,.052,.038),vec3(.07,.030,.035),k)*(.7+.6*b);}
   else if(m==HAIR)r.c=vec3(.34,.32,.30)*(.6+.8*b);
   else if(m==YELLOW){float w=smoothstep(.52,.64,a*.65+b*.4);r.c=mix(vec3(.36,.225,.040),vec3(.10,.060,.036),w);r.gloss=.4;}
+  else if(m==RED){float w=smoothstep(.56,.70,a*.65+b*.4);r.c=mix(vec3(.150,.017,.011),vec3(.045,.030,.026),w);r.gloss=.40;r.power=20.;}
+  else if(m==DIAL)r.c=vec3(.62,.55,.42)*(.8+.3*a);
   else if(m==21){r.c=mix(vec3(.105,.100,.100),vec3(.17,.105,.070),smoothstep(.5,.7,a));r.gloss=.7;}
   else if(m==22){r.c=mix(vec3(.62,.26,.115),vec3(.30,.105,.05),smoothstep(.4,.75,a));r.gloss=1.;r.power=28.;}
   else if(m==23){r.c=vec3(.40,.42,.45)*(.8+.4*b);r.gloss=1.2;r.power=36.;}
   else if(m==24){r.c=mix(vec3(.82,.54,.11),vec3(.50,.28,.05),smoothstep(.4,.75,a));r.gloss=1.3;r.power=34.;}
   else if(m==CLOTH+30)r.c=vec3(.23,.165,.100)*(.6+.8*b);
   return r;}
+// Небо: закат слева, облака, горы в дымке, сосновый лес.
+float ridge(float x,float f,float s){float a=.5,v=0.,w=0.;for(int i=0;i<6;i++){v+=a*(1.-abs(2.*n3(vec3(x*f,s+float(i)*3.7,2.))-1.));w+=a;a*=.52;f*=2.07;}return v/w;}
+vec3 heaven(vec2 q){
+  float t=clamp((q.y-.50)/1.0,0.,1.);
+  vec3 c=mix(vec3(.60,.27,.085),vec3(.30,.22,.18),smoothstep(0.,.20,t));c=mix(c,vec3(.070,.085,.125),smoothstep(.10,.55,t));c=mix(c,vec3(.018,.026,.052),smoothstep(.45,1.,t));
+  float d=length((q-vec2(.12,.60))*vec2(1.,1.6));c+=vec3(1.,.48,.13)*(exp(-d*d*16.)*.75+exp(-d*2.4)*.16);
+  float st=r1(ivec3(floor(q*420.),5));c+=vec3(.8,.85,1.)*step(.9985,st)*smoothstep(.45,.9,t)*.8;
+  vec2 k=vec2(q.x*2.1+.3*q.y,q.y*6.2);float w=f3(vec3(k*.8,9.),3);k+=w*.7;float n=f3(vec3(k,1.),6),m=f3(vec3(k+vec2(-.16,-.24),1.),6);
+  float cov=smoothstep(.50,.70,n)*smoothstep(.0,.12,t);float lit=clamp((n-m)*4.5+.30,0.,1.)*exp(-d*.85);
+  c=mix(c,mix(vec3(.040,.045,.062),vec3(1.05,.47,.16),lit)*(1.-.55*t),cov*.88);
+  vec3 mist=vec3(.34,.21,.13)*exp(-q.x*1.1)+vec3(.060,.075,.100);
+  for(int i=0;i<4;i++){float z=float(i);float top=.70-.075*z+(.20-.025*z)*(ridge(q.x+z*3.1,2.1+z*.8,z*11.)-.55)*1.6;
+    if(q.y>top)continue;float u=top-q.y;vec3 p3=vec3(q.x*(5.+z*2.),q.y*(6.+z*2.),z*5.);float e=(f3(p3+vec3(u*3.,0,0),6)-f3(p3+vec3(-.10+u*3.,.07,0),6))*6.;
+    float light=clamp(.28+e,0.,1.)*exp(-q.x*.8);vec3 rock=mix(vec3(.020,.026,.040),vec3(.46,.23,.11),light);
+    float snow=smoothstep(.10,.0,u+.10*(f3(p3*2.,3)-.4))*step(z,1.5);rock=mix(rock,mix(vec3(.10,.12,.17),vec3(.85,.50,.30),light),snow*.75);
+    c=mix(rock,mist*mix(1.,.62,z/3.),(.60-.12*z)*smoothstep(-.02,.22,u)+(.32-.10*z));}
+  for(int i=0;i<4;i++){float z=float(i);float g=.36-.075*z+.06*(n3(vec3(q.x*3.+z*7.,z,3.))-.5);float s=.022+.007*z;float dark=0.;
+    for(int j=-2;j<=2;j++){float id=floor(q.x/s)+float(j);float r=r1(ivec3(int(id)+400,i,7)),x=(id+.5+.7*(r1(ivec3(int(id)+400,i,8))-.5))*s;float H=s*(2.6+2.6*r);float v=(q.y-g)/H;
+      if(v<1.&&v>-1.){float a=max(v,0.);float hw=H*.20*(1.-a)*(.62+.38*(1.-fract(a*8.+r)))+.0006;hw*=.85+.3*n3(vec3(q*900.,1.));dark=max(dark,smoothstep(.0012,-.0004,abs(q.x-x)-hw));}}
+    if(q.y<g)dark=1.;vec3 haze=mist*vec3(.42,.46,.55);vec3 tree=mix(vec3(.010,.015,.015),haze,.62-.19*z);c=mix(c,tree,dark);c=mix(c,haze,.26*smoothstep(g+.03,g-.05,q.y)*(1.-.22*z));}
+  return c;}
 void main(){
+  if(K==50){vec2 q=(gl_FragCoord.xy+S)/R.x;O=vec4(sqrt(clamp(heaven(q)*1.15,0.,1.)),1.);return;}
   vec2 uv=((gl_FragCoord.xy+S)/R*2.-1.)*vec2(R.x/R.y,1.)*ZOOM;
-  vec3 ro=vec3(uv,3.),rd=normalize(vec3(uv.x*.02,uv.y*.02-.10,-1.));if(K==3||K==2||K==4||K>=20)rd=normalize(vec3(uv.x*.03,-.26,-1.));ro-=rd*0.;ro.y+=K==3||K==2||K==4||K>=20?.78:.30;
+  vec3 ro=vec3(uv,3.),rd=normalize(vec3(uv.x*.02,uv.y*.02-.10,-1.));if(K==3||K==2||K==4||(K>=20&&K<30))rd=normalize(vec3(uv.x*.03,-.26,-1.));ro-=rd*0.;ro.y+=K==3||K==2||K==4||(K>=20&&K<30)?.78:.30;
   float t=0.;vec2 h;bool hit=false;
   for(int i=0;i<220;i++){h=scene(ro+rd*t);if(h.x<.0008){hit=true;break;}t+=h.x*.75;if(t>7.)break;}
   if(!hit){O=vec4(0);return;}

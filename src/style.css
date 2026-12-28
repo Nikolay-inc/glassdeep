@@ -187,6 +187,163 @@ body {
   display: none;
 }
 
+/* Панель шахты: тёмное клёпаное железо, потёртая латунь, кремовые надписи. Рамки приходят картинками из panel.ts. */
+#mine-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(2.5cqw + env(safe-area-inset-top)) 2.5cqw calc(2.5cqw + env(safe-area-inset-bottom));
+  color: #f4e4c4;
+  font-weight: 900;
+  text-shadow: 0 0.5cqw 0.4cqw #000c, 0 0 1.6cqw #0009;
+  pointer-events: none;
+}
+
+/* Пока картинки нет, рамку рисует браузер: железо и латунный кант. */
+.iron {
+  border: 0.9cqw solid #8f6a35;
+  border-radius: 2cqw;
+  background: linear-gradient(#2c2927, #161413);
+  filter: drop-shadow(0 1cqw 1.2cqw #000a);
+}
+
+.iron.real {
+  border-style: solid;
+  border-color: transparent;
+  border-radius: 3cqw;
+  /* Под стыками растянутой рамки виден цвет железа, а не порода. */
+  background: #3d3a37 padding-box;
+}
+
+#collapse.real {
+  background-color: #5e1f1a;
+}
+
+#pick-tube.real {
+  background: none;
+}
+
+#mine-depth {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+  height: 12.4cqw;
+  padding: 0 2.4cqw 0 0;
+  font-size: 7cqw;
+  font-variant-numeric: tabular-nums;
+}
+
+#mine-depth.real {
+  border-width: 4.4cqw;
+}
+
+#mine-depth .icon {
+  height: 11cqw;
+  margin: 0 0 0 -3.4cqw;
+}
+
+#mine-depth-value {
+  min-width: 15cqw;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#mine-bar {
+  display: grid;
+  grid-template-columns: 25cqw 1fr 25cqw;
+  gap: 2cqw;
+  align-items: end;
+  width: 100%;
+}
+
+#mine-bar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 14.5cqw;
+  padding: 0;
+  color: inherit;
+  font: 900 4.3cqw/1 Nunito, system-ui, sans-serif;
+  text-shadow: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+#mine-bar button.real {
+  border-width: 4.4cqw;
+}
+
+/* Значок крупнее кнопки и выступает за её верхний край, надпись под ним. */
+#mine-bar button .icon {
+  height: 11cqw;
+  margin: -8cqw 0 0.2cqw;
+}
+
+#mine-bar button span {
+  margin-bottom: -1.7cqw;
+}
+
+#mine-bar button:active {
+  transform: translateY(0.7cqw);
+  filter: brightness(0.85);
+}
+
+#mine-bar button:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+#mine-hud .icon {
+  width: auto;
+  filter: drop-shadow(0 0.6cqw 0.7cqw #000b);
+}
+
+#pick {
+  position: relative;
+  margin-bottom: 2.6cqw;
+}
+
+#pick-tube {
+  height: 8.6cqw;
+}
+
+#pick-tube.real {
+  border-width: 0 3cqw;
+}
+
+#pick-track {
+  height: 100%;
+  padding: 2.35cqw 0;
+}
+
+#pick-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 0.6cqw;
+  background: linear-gradient(#ffdf94, #f0a22e 38%, #b4610f);
+  box-shadow: 0 0 2.4cqw #ff9a2c80, inset 0 0 0.6cqw #5a2a05;
+  transition: width 0.12s linear;
+}
+
+#pick-fill.low {
+  background: linear-gradient(#ffa38c, #d8402a 40%, #8a1c10);
+  box-shadow: 0 0 2.4cqw #ff4b2c80, inset 0 0 0.6cqw #4a0a05;
+}
+
+#pick .icon {
+  position: absolute;
+  bottom: 1cqw;
+  left: -1.6cqw;
+  height: 13cqw;
+}
+
 /* Стенд ?lab=1: игровая панель скрыта, вместо неё переключатели картинки. */
 .lab #hud {
   display: none;
@@ -194,13 +351,21 @@ body {
 
 #lab {
   position: absolute;
-  inset: auto 0 0;
+  top: calc(6px + env(safe-area-inset-top));
+  right: 6px;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+}
+
+#lab:not(.open) button:not(:first-child) {
+  display: none;
+}
+
+#lab:not(.open) button:first-child {
+  opacity: 0.55;
 }
 
 #lab button {

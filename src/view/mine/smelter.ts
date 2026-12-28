@@ -61,7 +61,7 @@ export class Smelter {
     // Стойки пещеры стоят за бункерами.
     for (const x of [1, 56, 111]) this.back.push({ name: 'support', x, y: 189, w: 58, h: 58, tint: [0.5, 0.46, 0.43, 1], relief: 0.6, gloss: 0.1 });
     // Ствол: брусья, трос и клеть.
-    for (const x of [SHAFT - 1.4, 178.2]) for (let y = -40; y < 300; y += 120) this.back.push({ name: 'post', x, y, w: 3.4, h: 120, tint: [0.75, 0.72, 0.7, 1] });
+    for (const x of [SHAFT - 1.4, 178.2]) for (let y = -128; y < 300; y += 120) this.back.push({ name: 'post', x, y, w: 3.4, h: 120, tint: [0.75, 0.72, 0.7, 1] });
     for (const h of s.hoppers) this.back.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0, tint: [0.72, 0.66, 0.6, 1] });
 
     const lamp = (x: number, y: number, n: number, radius: number, power: number, z = 9, face = 1): void => {
@@ -143,7 +143,7 @@ export class Smelter {
       this.lamps.unshift({ x: x + 7, y, z: 8, radius: 42, face: 1, color: [1.3 * heat, 0.52 * heat, 0.12 * heat] });
     }
     this.front.push({ name: 'minecart', x: cx, y: CART.y + jolt, w: CART.w, h: CART.h, relief: 0.6, gloss: 0.2, tint: [0.8, 0.68, 0.6, 1] });
-    this.front.push({ name: 'dark', x: LIFT.x + LIFT.w / 2 - 0.25, y: -120, w: 0.5, h: lift + 122 });
+    this.front.push({ name: 'dark', x: LIFT.x + LIFT.w / 2 - 0.25, y: -215, w: 0.5, h: lift + 217 });
     this.front.push({ name: 'lift', x: LIFT.x, y: lift, w: LIFT.w, h: LIFT.h, relief: 0.8, tint: [1.3, 1.25, 1.2, 1] });
   }
 }

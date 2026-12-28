@@ -45,7 +45,7 @@
 - `src/core/layouts.ts` — раскладки участков и сборка клеток.
 - `src/core/world.ts` — мир: участки, фазы, сон, запись ввода, сохранение.
 - `src/core/mine.ts`, `src/core/materials.ts` — новый участок 180×272: залежи, бункеры, плавка.
-- `src/view/mine/` — новая картинка: `renderer.ts` — порядок рисования, `shaders.ts` — шейдеры, `smelter.ts` — плавильня, `fx.ts` — частицы, `quality.ts` — уровни качества и автовыбор, `assets.ts` — текстуры. `src/view/LabScene.ts` — стенд.
+- `src/view/mine/` — новая картинка: `renderer.ts` — порядок рисования, `shaders.ts` — шейдеры, `smelter.ts` — плавильня, `town.ts` — поверхность, `panel.ts` — панель, `fx.ts` — частицы, `quality.ts` — уровни качества и автовыбор, `assets.ts` — текстуры. `src/view/LabScene.ts` — стенд.
 - `src/view/` — старая картинка: `camera.ts`, `controls.ts`, `hud.ts` — движение по миру, касания, панель; остальное — слой старого прототипа, его заменяет этап 1.
 - `scripts/cut.mjs` — вырезание по типам, `scripts/art.mjs` — сборка картинок и карт рельефа, `scripts/art-list.mjs` — разбор ART.md.
 - `tests/fixtures/run-*.json` — прохождения, записанные в браузере. Меняешь физику или раскладки — запиши заново через `?rec=1`.

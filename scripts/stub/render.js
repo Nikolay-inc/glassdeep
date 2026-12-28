@@ -19,6 +19,14 @@ const JOBS = {
   'b_house.win': [11, 1000, 1000, 1.02, 1],
   foreman: [12, 640, 960, 1.52],
   hatch: [13, 480, 480, 1.05],
+  sky: [50, 1080, 1620, 1],
+  ui_button: [30, 1000, 400, 0.48],
+  ui_button_red: [31, 1000, 400, 0.48],
+  ui_round: [32, 500, 500, 1.02],
+  ui_panel: [33, 700, 700, 1.02],
+  ui_plate: [34, 1200, 300, 0.4],
+  ui_tube: [35, 1400, 200, 0.29],
+  ...Object.fromEntries(['pickaxe', 'collapse', 'mine', 'coin', 'depth', 'lock'].map((k, i) => [`ic_${k}`, [40 + i, 320, 320, 1.08]])),
   ...Object.fromEntries(['glass', 'iron', 'copper', 'steel', 'gold', 'coal'].map((k, i) => [`ingot_${k}`, [20 + i, 420, 260, 0.72]])),
 };
 /** Рамка обрезки берётся с самой картинки, чтобы маска окон легла точно. */

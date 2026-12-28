@@ -4,15 +4,23 @@ import { LAB_PLAN, MineSection, SHAFT, ROWS, type Point } from '../core/mine';
 import type { Art } from './art';
 import { Fx } from './mine/fx';
 import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
-import { MineRenderer, type Frame } from './mine/renderer';
+import { MineRenderer, type Frame, type Lamp } from './mine/renderer';
+import { Panel } from './mine/panel';
 import { Smelter, drawn } from './mine/smelter';
+import { Town } from './mine/town';
 
 const MAX_STEPS = 8;
 const CELL = 6;
+/** Участок в 272 клетки — это 25 метров глубины. */
+const METRE = ROWS / 25;
+/** Сколько клеток породы выдерживает кирка на стенде. Настоящая прочность появится в пункте 2.4. */
+const STRENGTH = 9000;
+/** Земля стоит выше участка, между ними глина: сверху вниз мир непрерывный. */
+const GROUND = -130;
 /** Где на стенде проходит граница глины и бурого камня. */
 const BORDER = { clay: 900, both: 104, rock: -200 } as const;
 
-/** Стенд ?lab=1: один участок без города и панели, переключатели картинки. */
+/** Стенд ?lab=1: поверхность, один участок под ней, панель и переключатели картинки. */
 export class LabScene extends Phaser.Scene {
   section = new MineSection(LAB_PLAN);
   mine!: MineRenderer;
@@ -30,6 +38,12 @@ export class LabScene extends Phaser.Scene {
   private finger: { x: number; y: number } | null = null;
   private lamp = { x: 88, y: 92, power: 0.3, dx: 0, dy: 1, focus: 0 };
   private shake = 0;
+  readonly town = new Town();
+  /** Камера: 0 — у шахты, 1 — на поверхности. */
+  private lift = 0;
+  up = false;
+  private hud!: Panel;
+  private worn = 0;
   private show: { path: Point[]; at: number } | null = null;
   private counters = { since: 0, frames: 0, sim: 0, draw: 0, worst: 0 };
 
@@ -54,20 +68,29 @@ export class LabScene extends Phaser.Scene {
     const ext = this.add.extern() as Phaser.GameObjects.Extern & { render: () => void };
     ext.render = () => this.paint();
     this.touch();
-    this.panel();
+    this.hud = new Panel(this.art, () => this.collapse(), () => (this.up = !this.up));
+    this.switches();
     this.last = performance.now();
   }
 
-  /** Верхняя строка экрана: участок стоит по центру, лишнее место — порода. */
+  /** Верхняя строка экрана: участок стоит чуть ниже середины, лишнее место — порода. */
   private get top(): number {
-    return (ROWS - this.scale.height / CELL) * 0.62;
+    const tall = this.scale.height / CELL;
+    // На коротком экране печь поднимается над панелью: панель занимает снизу около 34 клеток.
+    const mine = Math.max((ROWS - tall) * 0.62, ROWS - tall + 34);
+    return mine + (GROUND - tall * 0.66 - mine) * this.lift * this.lift * (3 - 2 * this.lift);
+  }
+
+  /** На поверхности камера чуть правее, чтобы копёр был виден целиком. */
+  private get left(): number {
+    return 18 * this.lift * this.lift * (3 - 2 * this.lift);
   }
 
   private touch(): void {
     const canvas = this.game.canvas;
     const at = (e: PointerEvent): { x: number; y: number } => {
       const r = canvas.getBoundingClientRect();
-      return { x: ((e.clientX - r.left) / r.width) * W, y: this.top + ((e.clientY - r.top) / r.height) * (this.scale.height / CELL) };
+      return { x: this.left + ((e.clientX - r.left) / r.width) * W, y: this.top + ((e.clientY - r.top) / r.height) * (this.scale.height / CELL) };
     };
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId);
@@ -93,6 +116,7 @@ export class LabScene extends Phaser.Scene {
       this.lamp.dy += (dy / d - this.lamp.dy) * 0.25;
     }
     if (n > 0) {
+      this.worn += n;
       this.fx.dig(b.x, b.y, n);
       this.shake = Math.min(1, this.shake + n * 0.006);
     }
@@ -101,6 +125,14 @@ export class LabScene extends Phaser.Scene {
   restart(): void {
     this.section = new MineSection(LAB_PLAN);
     this.show = null;
+    this.worn = 0;
+  }
+
+  /** Обвал: участок вздрагивает и засыпается заново. */
+  private collapse(): void {
+    this.restart();
+    this.finger = null;
+    this.shake = 1;
   }
 
   /** Прокопать участок по решению: удобно смотреть и снимать, не водя пальцем. */
@@ -156,10 +188,14 @@ export class LabScene extends Phaser.Scene {
     }
     l.power += ((this.finger ? 1 : 0.28) - l.power) * Math.min(1, dt * (this.finger ? 9 : 1.6));
     l.focus += ((this.finger ? 1 : 0) - l.focus) * Math.min(1, dt * 4);
+    this.lift = Math.max(0, Math.min(1, this.lift + (this.up ? dt : -dt) / 1.6));
+    this.town.update(GROUND, this.left, now / 1000, dt, this.fx);
     this.shake *= Math.exp(-dt * 7);
     if (this.section.phase === 'melt') this.shake = Math.max(this.shake, 0.16 * this.smelter.fire);
     this.fx.step(dt, now / 1000);
     this.smelter.update(this.section, now / 1000, dt, this.fx);
+    const middle = this.top + this.scale.height / CELL / 2;
+    this.hud.update(Math.max(0, (middle - GROUND) / METRE), Math.max(0, 1 - this.worn / STRENGTH), this.up);
     this.measure(now);
   }
 
@@ -171,24 +207,33 @@ export class LabScene extends Phaser.Scene {
     const f: Frame = {
       time,
       section: this.section,
-      lamps: [{ x: l.x, y: l.y, z: 8, radius: 66, face: 1, color: [3.7 * k, 2.35 * k, 1.1 * k] }, ...smelter.lamps],
+      lamps: this.seen([{ x: l.x, y: l.y, z: 8, radius: 66, face: 1, color: [3.7 * k, 2.35 * k, 1.1 * k] }, ...smelter.lamps, ...this.town.lamps]),
       beam: [l.dx, l.dy, l.focus],
       back: smelter.back,
       front: [...smelter.front, ...this.boulders(), ...this.near()],
       metal: smelter.metal,
+      ground: GROUND,
+      town: this.top < GROUND + 4 ? this.town.things : [],
       heat: smelter.heat,
       shimmer: [232, 34, 0.35 + smelter.fire * 1.4],
       border: this.border,
       shake: [Math.sin(time * 61) * this.shake * 0.5, Math.cos(time * 53) * this.shake * 0.5],
       fx: this.fx,
     };
-    this.mine.draw({ left: 0, top: this.top, cellsPerPixel: 1 / CELL, width: this.scale.width, height: this.scale.height }, f);
+    this.mine.draw({ left: this.left, top: this.top, cellsPerPixel: 1 / CELL, width: this.scale.width, height: this.scale.height }, f);
     if (this.sync) this.mine.wait();
     this.counters.draw += performance.now() - t0;
     if (this.picker.probing) {
       this.mine.wait();
       this.picker.probe(performance.now() - t0);
     }
+  }
+
+  /** Лампы, чей свет попадает на экран: место в шейдере только на дюжину. */
+  private seen(lamps: Lamp[]): Lamp[] {
+    const bottom = this.top + this.scale.height / CELL;
+    // Первым всегда идёт фонарь: только у него есть луч.
+    return lamps.filter((l, i) => !i || (l.y + l.radius > this.top && l.y - l.radius < bottom));
   }
 
   private boulders(): Frame['front'] {
@@ -204,7 +249,8 @@ export class LabScene extends Phaser.Scene {
     const [dx, dy] = [(90 - this.lamp.x) * 0.05, (136 - this.lamp.y) * 0.03];
     return [
       { name: 'near', x: -27 + dx, y: bottom - 27 + dy, w: 58, h: 46, relief: 0, gloss: 0 },
-      { name: 'near', x: -24 + dx, y: this.top - 20 + dy, w: 42, h: 36, part: [1, 0, -1, 1], relief: 0, gloss: 0 },
+      // На поверхности верхний камень висел бы в небе.
+      { name: 'near', x: -24 + dx - 60 * this.lift, y: this.top - 20 + dy, w: 42, h: 36, part: [1, 0, -1, 1], relief: 0, gloss: 0 },
     ];
   }
 
@@ -227,10 +273,17 @@ export class LabScene extends Phaser.Scene {
     this.counters = { since: now, frames: 0, sim: 0, draw: 0, worst: 0 };
   }
 
-  private panel(): void {
+  /** Переключатели стенда спрятаны за одной кнопкой, чтобы не закрывать картинку. */
+  private switches(): void {
     const box = document.createElement('div');
     box.id = 'lab';
     document.getElementById('game')!.append(box);
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.textContent = 'Стенд';
+    open.setAttribute('aria-expanded', 'false');
+    open.addEventListener('click', () => open.setAttribute('aria-expanded', String(box.classList.toggle('open'))));
+    box.append(open);
     const button = (label: () => string, click: () => void): void => {
       const b = document.createElement('button');
       b.type = 'button';

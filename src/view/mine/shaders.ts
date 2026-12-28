@@ -116,12 +116,16 @@ uniform sampler2D rockB;uniform sampler2D rockBN;
 uniform sampler2D wall;
 uniform vec2 sizeA;uniform vec2 sizeB;uniform vec2 sizeW;
 uniform float border;
+/** Строка, где кончается порода и начинается небо. */
+uniform float ground;
 vec3 sq(vec3 c){return c*c;}
 /** Насколько здесь брать сдвинутую копию текстуры: граница идёт по щелям, где рельеф ниже. */
 float swap(float m,float a,float b){return smoothstep(.42,.58,m+(b-a)*.35);}
 const vec2 MOVE=vec2(.37,.56);
 void main(){
   vec2 uv=gl_FragCoord.xy/Z;vec2 p=V.xy+vec2(uv.x,1.-uv.y)*V.zw;
+  float over=p.y-ground-(texture2D(wallN,vec2(p.x/61.,.31),3.).b-.5)*5.-(texture2D(wallN,vec2(p.x/13.,.73),2.).b-.5)*1.6;
+  if(over<-1.){gl_FragColor=vec4(0.);return;}
   vec4 big=texture2D(wallN,p/vec2(310.,270.));
   vec4 big2=texture2D(wallN,p.yx/vec2(170.,210.)+.4);
   // Одинаковые камни через каждые 128 клеток заметны, поэтому пятнами кладём ту же текстуру со сдвигом.
@@ -185,7 +189,12 @@ void main(){
     float roof=fieldAt(p+w-vec2(.5,2.6)).r;
     col*=1.-.55*smoothstep(.25,.95,roof)*(1.-hit*.5);
   }
-  gl_FragColor=vec4(sqrt(clamp(col,0.,1.)),1.);
+  // Кромка земли: дёрн, а по верху закатный отсвет.
+  float turf=smoothstep(5.,1.5,over+(nr.b-.5)*5.);
+  col=mix(col,col*vec3(.55,.62,.42)+vec3(.004,.007,.002),turf*.8);
+  col+=vec3(.16,.085,.040)*smoothstep(1.1,.1,over)*(.4+nr.b);
+  float lid=smoothstep(-.2,.2,over);
+  gl_FragColor=vec4(sqrt(clamp(col,0.,1.))*lid,lid);
 }`;
 
 const QUAD = `
@@ -284,8 +293,12 @@ uniform vec4 tint;
 uniform vec4 look;
 uniform float flip;
 uniform float heat;
+/** 1 — картинка светится сама, как небо; 2 — это маска окон, светятся белые места. */
+uniform float self;
 void main(){
   vec4 c=texture2D(tex,uv);if(c.a<.01)discard;
+  if(self>1.5){float o=c.r*tint.a;gl_FragColor=vec4(sqrt(clamp(tint.rgb*(.75+.5*uv.y),0.,1.))*o,o);return;}
+  if(self>.5){gl_FragColor=vec4(sqrt(clamp(c.rgb*c.rgb*tint.rgb,0.,1.)),1.)*c.a;return;}
   vec3 a=c.rgb/c.a;float hot=smoothstep(.10,.42,a.r-a.b)*smoothstep(.45,.85,a.r);
   a*=a*tint.rgb;
   vec4 m=texture2D(texN,uv);vec2 t=(m.rg*2.-1.)*look.x;t.x*=flip;

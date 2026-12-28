@@ -1,0 +1,83 @@
+/** Панель из железа и латуни: глубина сверху, внизу «Обвал», прочность кирки и кнопка поездки по шахте. */
+
+import { ART, artUrl, type Art } from '../art';
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, ...inside: (Node | string)[]): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  e.id = id;
+  e.append(...inside);
+  return e;
+};
+
+export class Panel {
+  private readonly depth = el('span', 'mine-depth-value');
+  private readonly fill = el('div', 'pick-fill');
+  private readonly pick: HTMLElement;
+  private readonly ride: HTMLButtonElement;
+  private readonly rideName = document.createElement('span');
+  private shown = '';
+  private left = '';
+  private up: boolean | null = null;
+
+  constructor(private readonly art: Art, onCollapse: () => void, onRide: () => void) {
+    const depth = el('div', 'mine-depth', ...this.icon('ic_depth'), this.depth);
+    depth.setAttribute('role', 'status');
+    depth.setAttribute('aria-label', 'Глубина');
+    this.frame(depth, 'ui_plate', 0.36);
+
+    const name = document.createElement('span');
+    name.textContent = 'Обвал';
+    const collapse = el('button', 'collapse', ...this.icon('ic_collapse'), name);
+    this.frame(collapse, 'ui_button_red', 0.3);
+    this.ride = el('button', 'ride', ...this.icon('ic_mine'), this.rideName);
+    this.frame(this.ride, 'ui_button', 0.3);
+    for (const [b, click] of [[collapse, onCollapse], [this.ride, onRide]] as const) {
+      b.type = 'button';
+      b.addEventListener('click', click);
+    }
+
+    const tube = el('div', 'pick-tube', el('div', 'pick-track', this.fill));
+    this.frame(tube, 'ui_tube', 0);
+    this.pick = el('div', 'pick', tube, ...this.icon('ic_pickaxe'));
+    this.pick.setAttribute('role', 'progressbar');
+    this.pick.setAttribute('aria-label', 'Прочность кирки');
+    this.pick.setAttribute('aria-valuemin', '0');
+    this.pick.setAttribute('aria-valuemax', '100');
+
+    document.getElementById('game')!.append(el('div', 'mine-hud', depth, el('div', 'mine-bar', collapse, this.pick, this.ride)));
+  }
+
+  /**
+   * Картинка становится рамкой: углы с заклёпками не тянутся, тянется только середина.
+   * corner — доля высоты картинки, которую занимает угол. Ноль — у трубы тянется только длина.
+   */
+  private frame(e: HTMLElement, name: string, corner: number): void {
+    e.classList.add('iron');
+    if (!this.art.has(name)) return;
+    const { w, h } = ART[name];
+    e.style.borderImage = `url("${artUrl(name)}") ${corner ? Math.round(h * corner) : `0 ${Math.round(w * 0.075)}`} fill stretch`;
+    e.classList.add('real');
+  }
+
+  private icon(name: string): HTMLImageElement[] {
+    const image = this.art.image(name);
+    if (!image) return [];
+    image.className = 'icon';
+    image.alt = '';
+    image.draggable = false;
+    return [image];
+  }
+
+  /** metres — глубина, pick — сколько прочности осталось от 0 до 1, up — камера на поверхности. */
+  update(metres: number, pick: number, up: boolean): void {
+    const depth = `${Math.round(metres)} м`;
+    if (depth !== this.shown) this.depth.textContent = this.shown = depth;
+    const left = `${(pick * 100).toFixed(1)}%`;
+    if (left !== this.left) {
+      this.fill.style.width = this.left = left;
+      this.fill.classList.toggle('low', pick < 0.2);
+      this.pick.setAttribute('aria-valuenow', String(Math.round(pick * 100)));
+    }
+    if (up !== this.up) this.rideName.textContent = (this.up = up) ? 'В шахту' : 'Наверх';
+  }
+}

@@ -19,6 +19,7 @@ const MAX = 520;
 const MOTES = 170;
 const SANDY = [0.36, 0.26, 0.19] as const;
 const FIRE = [1, 0.62, 0.2] as const;
+const SOOT = [0.055, 0.05, 0.055] as const;
 
 export class Fx {
   private bits: Bit[] = [];
@@ -46,6 +47,11 @@ export class Fx {
     this.add({ kind: 'puff', x, y, vx: Math.random() * 6 - 3, vy: -up * (2 + Math.random() * 4), size, life: 1.4 + Math.random() * 1.6 });
   }
 
+  /** Дым из трубы: растёт, светлеет и уходит вправо по ветру. */
+  smoke(x: number, y: number): void {
+    this.add({ kind: 'puff', x, y, vx: 3.5 + Math.random() * 3, vy: -13 - Math.random() * 5, size: 3, life: 7 + Math.random() * 3, tone: SOOT });
+  }
+
   spark(x: number, y: number, power: number): void {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
     const v = power * (0.4 + Math.random());
@@ -60,9 +66,10 @@ export class Fx {
     for (const b of this.bits) {
       b.t += dt;
       if (b.kind === 'puff') {
-        b.vx *= 1 - 1.6 * dt;
-        b.vy *= 1 - 1.2 * dt;
-        b.size += dt * 4.5;
+        const slow = b.tone === SOOT ? 0.18 : 1;
+        b.vx *= 1 - 1.6 * dt * slow;
+        b.vy *= 1 - 1.2 * dt * slow;
+        b.size += dt * (b.tone === SOOT ? 2.6 : 4.5);
       } else if (b.kind === 'ember') {
         b.vx += Math.sin(time * 3 + b.seed) * 14 * dt;
       } else {
@@ -100,7 +107,7 @@ export class Fx {
   dots(each: (x: number, y: number, rx: number, ry: number, angle: number, r: number, g: number, b: number, a: number, soft: number) => void): void {
     for (const b of this.bits) {
       const k = 1 - b.t / b.life;
-      if (b.kind === 'puff') each(b.x, b.y, b.size, b.size, 0, ...b.tone, Math.min(1, b.t * 8) * k * k * 0.2, -1 - (b.seed % 50));
+      if (b.kind === 'puff') each(b.x, b.y, b.size, b.size, 0, ...b.tone, Math.min(1, b.t * 8) * k * k * (b.tone === SOOT ? 0.95 : 0.2), -1 - (b.seed % 50));
       else if (b.kind === 'spark') {
         const v = Math.hypot(b.vx, b.vy);
         each(b.x, b.y, b.size * (1 + v * 0.05), b.size, Math.atan2(b.vy, b.vx), b.tone[0] * k * 2, b.tone[1] * k * k * 2, b.tone[2] * k * k, 0, 0.6);

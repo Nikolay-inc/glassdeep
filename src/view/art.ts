@@ -19,7 +19,7 @@ export const ART = list as unknown as Record<string, Entry>;
 
 /** Что нужно игре на старте: первая зона и поверхность. Остальное догружается, когда понадобится. */
 const START =
-  /^(tex_(clay|rock|wall)|(lump|pile)_(coal|iron|quartz)|hopper|firebox|furnace|minecart|mould|lantern|support|spout|beam|rails|chain|boulder|sky|headframe|b_(smelter|house)|foreman|lift|hatch|ui|ic|ingot)([._]|$)/;
+  /^(tex_(clay|rock|wall)|(lump|pile)_(coal|iron|quartz)|hopper|firebox|furnace|minecart|mould|lantern|support|spout|beam|rails|chain|boulder|sky|headframe|b_(smelter|house)|foreman|lift|hatch|ui_(button|plate|tube)|ic_(pickaxe|collapse|mine|depth)|ingot)([._]|$)/;
 export const startNames = (): string[] => Object.keys(ART).filter((n) => START.test(n));
 
 export const artUrl = (name: string): string => `${import.meta.env.BASE_URL}art/${name}.webp?v=${ART[name].v}`;

@@ -47,6 +47,8 @@ export interface Thing {
   glow?: number;
   /** Раскалён: 0 — холодный, 1 — белый. */
   heat?: number;
+  /** 1 — светится сама (небо), 2 — маска окон: горят белые места. */
+  self?: number;
 }
 
 export interface Metal {
@@ -66,6 +68,9 @@ export interface Frame {
   beam: readonly [number, number, number];
   back: Thing[];
   front: Thing[];
+  /** Поверхность: строка земли, небо и город. Город стоит за кромкой земли. */
+  ground: number;
+  town: Thing[];
   metal: Metal[];
   /** Жар материала в бункерах, 0..1. */
   heat: number;
@@ -214,9 +219,13 @@ export class MineRenderer {
 
     const scene = this.scene!;
     g.into(scene);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (f.town.length) {
+      gl.enable(gl.BLEND);
+      this.things(f.town);
+    }
     this.terrain(scene);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.things(f.back);
     if (this.materials) {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -354,6 +363,7 @@ export class MineRenderer {
     g.gl.uniform2f(u.sizeB, b.w, b.h);
     g.gl.uniform2f(u.sizeW, w.w * 0.9, w.h * 0.9);
     g.gl.uniform1f(u.border, this.f.border);
+    g.gl.uniform1f(u.ground, this.f.ground);
     g.fill();
   }
 
@@ -419,6 +429,7 @@ export class MineRenderer {
       gl.uniform4f(u.tint, ...(t.tint ?? [1, 1, 1, 1]));
       gl.uniform4f(u.look, t.relief ?? 1.3, t.gloss ?? 0.35, t.set ? 2 : t.behind ? 1 : 0, t.glow ?? 0);
       gl.uniform1f(u.heat, t.heat ?? 0);
+      gl.uniform1f(u.self, t.self ?? 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   }

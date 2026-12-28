@@ -158,11 +158,11 @@ export async function build({ root = '.', quiet = false } = {}) {
       const image = await tile(file, side);
       // Вытянутую плитку храним квадратной, а на экране она занимает столько, сколько нарисовано.
       const { width: tw, height: th } = await sharp(file).metadata();
-      await save(name, sharp(image), { quality: 84 }, { cells: [r.tile, Math.round((r.tile * th) / tw)] });
+      await save(name, sharp(image), { quality: 80 }, { cells: [r.tile, Math.round((r.tile * th) / tw)] });
       // Рельефу большой плитки хватает трёх четвертей размера: мельче зерна всё равно не видно.
       const fine = side > 512 ? 0.75 : 1;
       const base = fine < 1 ? await sharp(image).resize(side * fine, side * fine, { fit: 'fill' }).png().toBuffer() : image;
-      if (r.relief) await save(`${name}.n`, await relief(base, r.relief * (fine < 1 ? 0.72 : 1), true), { quality: 60 });
+      if (r.relief) await save(`${name}.n`, await relief(base, r.relief * (fine < 1 ? 0.72 : 1), true), { quality: 56 });
       return;
     }
     const { width: w, height: h } = await sharp(file).metadata();
@@ -171,7 +171,7 @@ export async function build({ root = '.', quiet = false } = {}) {
     const [sw, sh] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
     const image = await sharp(file).resize(sw, sh, { fit: 'fill' }).png().toBuffer();
     await save(name, sharp(image), { quality: 90, alphaQuality: 100 }, { cells: cells.map((v) => Math.round(v * 100) / 100) });
-    if (r.relief) await save(`${name}.n`, await relief(image, r.relief, false), { quality: 70 });
+    if (r.relief) await save(`${name}.n`, await relief(image, r.relief, false), { quality: 62 });
     // Нутро бункера: лежит за материалом, сама рама — перед ним.
     if (files.has(`${name}.back`)) await save(`${name}.back`, sharp(files.get(`${name}.back`)).resize(sw, sh, { fit: 'fill' }), { quality: 86, alphaQuality: 100 });
     if (files.has(`${name}.win`)) {

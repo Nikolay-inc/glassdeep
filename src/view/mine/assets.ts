@@ -77,7 +77,7 @@ export class Assets {
     this.sheetN = relief.texture;
     // Всё готовим заранее: посреди кадра это сбило бы текущий шейдер.
     for (const name of art.names('')) this.surface(name, /^(tex|pile)_/.test(name));
-    for (const name of ['hopper.back', 'firebox.back']) this.surface(name, false);
+    for (const name of ['hopper.back', 'firebox.back', 'b_house.win', 'b_smelter.win']) this.surface(name, false);
   }
 
   private stamp(image: TexImageSource, to: { frame: WebGLFramebuffer; w: number; h: number }, area: readonly [number, number, number, number], strip: boolean): void {
