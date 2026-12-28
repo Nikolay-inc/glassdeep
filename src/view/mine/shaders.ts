@@ -117,11 +117,20 @@ uniform sampler2D wall;
 uniform vec2 sizeA;uniform vec2 sizeB;uniform vec2 sizeW;
 uniform float border;
 vec3 sq(vec3 c){return c*c;}
+/** Насколько здесь брать сдвинутую копию текстуры: граница идёт по щелям, где рельеф ниже. */
+float swap(float m,float a,float b){return smoothstep(.42,.58,m+(b-a)*.35);}
+const vec2 MOVE=vec2(.37,.56);
 void main(){
   vec2 uv=gl_FragCoord.xy/Z;vec2 p=V.xy+vec2(uv.x,1.-uv.y)*V.zw;
   vec4 big=texture2D(wallN,p/vec2(310.,270.));
   vec4 big2=texture2D(wallN,p.yx/vec2(170.,210.)+.4);
+  // Одинаковые камни через каждые 128 клеток заметны, поэтому пятнами кладём ту же текстуру со сдвигом.
+  // Через один период волна меняет знак: на соседнем повторе всегда лежит другая копия.
+  float wave=(big.b+big2.b)*5.;
+  vec2 mm=.5+.5*sin(3.1416*vec2(p.x/sizeA.x+p.y/sizeA.y,p.x/sizeB.x+p.y/sizeB.y)+vec2(wave,wave+1.6));
   vec4 na=texture2D(rockAN,p/sizeA),nb=texture2D(rockBN,p/sizeB);
+  vec4 na2=texture2D(rockAN,p/sizeA+MOVE),nb2=texture2D(rockBN,p/sizeB+MOVE);
+  float ma=swap(mm.x,na.b,na2.b),mb=swap(mm.y,nb.b,nb2.b);na=mix(na,na2,ma);nb=mix(nb,nb2,mb);
   // Породы переходят друг в друга языками: где выше рельеф, та и сверху.
   float z=clamp((p.y-border)/34.+.5+(big.b-.5)*1.5+(nb.b-na.b)*.55,0.,1.);z=smoothstep(.36,.64,z);
   vec4 nr=mix(na,nb,z);
@@ -131,7 +140,7 @@ void main(){
   float chip=mix(texture2D(rockAN,p/sizeA,2.6).b,texture2D(rockBN,p/sizeB,2.6).b,z);
   float s=f.r+(chip-.5)*.75*edge+(nr.b-.5)*.14*edge;
   Lit l=litAt(uv);
-  vec3 rock=sq(mix(texture2D(rockA,p/sizeA).rgb,texture2D(rockB,p/sizeB).rgb,z));
+  vec3 rock=sq(mix(mix(texture2D(rockA,p/sizeA).rgb,texture2D(rockA,p/sizeA+MOVE).rgb,ma),mix(texture2D(rockB,p/sizeB).rgb,texture2D(rockB,p/sizeB+MOVE).rgb,mb),z));
   // Крупные пятна сбивают повтор текстуры.
   float patches=.62+.42*big.b+.36*big2.b;
   rock*=patches*mix(vec3(1.05,.98,.92),vec3(.95,1.,1.04),big2.b);
