@@ -59,8 +59,9 @@ export class Smelter {
       return v - Math.floor(v);
     };
     this.wall = { right: 60 + spot(1) * 60, left: 100 + spot(2) * 50 };
-    const edges = s.hoppers.flatMap((h) => [h.cx - 28, h.cx + 28]).sort((a, b) => a - b);
-    this.posts = edges.filter((x, i) => x > 20 && x < SHAFT - 14 && (!i || x - edges[i - 1] > 6)).slice(0, 3);
+    // По лампе между соседними бункерами и у крайних, если хватает места: каждый бункер освещён.
+    const at = s.hoppers.map((h) => h.cx).sort((p, q) => p - q);
+    this.posts = [at[0] - 28, ...at.slice(1).map((x, i) => (x + at[i]) / 2), at[at.length - 1] + 28].filter((x) => x > 14 && x < SHAFT - 11);
 
     const wood = [0.62, 0.6, 0.6, 1] as const;
     this.fixed = [];
@@ -72,7 +73,7 @@ export class Smelter {
     for (const h of s.hoppers) this.fixed.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0, tint: [0.72, 0.66, 0.6, 1] });
     // Три куска на задней стенке пустого бункера: сразу видно, что сюда сыпать. Материал их засыпает.
     for (const h of s.hoppers) {
-      const tint: Thing['tint'] = h.takes === 'coal' ? [0.15, 0.16, 0.2, 1] : [0.6, 0.6, 0.62, 1];
+      const tint: Thing['tint'] = h.takes === 'coal' ? [0.26, 0.28, 0.34, 1] : [0.6, 0.6, 0.62, 1];
       for (const [n, dx, dy, size] of [[2, -8.4, 13, 11], [3, 8.2, 13.4, 11], [1, 0, 19.5, 13]] as const) {
         this.fixed.push({ name: 'shadow', x: h.cx + dx - size * 0.75, y: HOPPER_TOP + dy - size * 0.68, w: size * 1.5, h: size * 1.5 });
         this.fixed.push({ name: `lump_${h.takes}_${n}`, x: h.cx + dx - size / 2, y: HOPPER_TOP + dy - size / 2, w: size, h: size, tint, relief: 0.8, gloss: 0.1 });
