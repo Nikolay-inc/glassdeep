@@ -64,6 +64,11 @@ export class Camera {
     return Math.max(0, Math.min(this.world.current, Math.floor((this.cy + 20) / ROWS)));
   }
 
+  /** Камера сейчас летит сама. */
+  get flying(): boolean {
+    return !!this.anim;
+  }
+
   goTo(cy: number, time: number): void {
     this.velocity = 0;
     this.anim = { from: this.cy, to: this.clamp(cy), t: 0, time };

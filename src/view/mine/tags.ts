@@ -5,6 +5,8 @@ import { BUILDINGS, INCOME, MUSEUM, type Price } from '../../core/town';
 import type { Material } from '../../core/materials';
 import type { World } from '../../core/world';
 import type { Art } from '../art';
+import { BOARD_FROM } from '../../core/rewards';
+import { waits } from './board';
 import { INGOT } from './smelter';
 
 const STATION = BUILDINGS.findIndex((b) => b.id === 'station');
@@ -21,6 +23,7 @@ export interface Actions {
   collect: (i: number, x: number, y: number) => void;
   ship: (berth: number, x: number, y: number) => void;
   museum: () => void;
+  board: () => void;
 }
 
 interface Tag {
@@ -30,7 +33,7 @@ interface Tag {
 
 /** Есть ли в городе то, что можно нажать прямо сейчас. */
 export const calls = (world: World): boolean =>
-  BUILDINGS.some((_, i) => world.lot(i) === 'ready' || world.till(i).full >= 1) || SETS.some((_, i) => world.prize(i)) || world.berths.some((b) => 'order' in b && b.order.got >= b.order.need);
+  BUILDINGS.some((_, i) => world.lot(i) === 'ready' || world.till(i).full >= 1) || SETS.some((_, i) => world.prize(i)) || (world.current + 1 >= BOARD_FROM && waits(world)) || world.berths.some((b) => 'order' in b && b.order.got >= b.order.need);
 
 export class Tags {
   private readonly box = document.createElement('div');
@@ -38,6 +41,7 @@ export class Tags {
   private readonly tills = new Map<number, Tag>();
   private readonly orders: Tag[];
   private readonly museum: Tag;
+  private readonly board: Tag;
   private at: readonly { x: number; y: number }[] = [];
 
   constructor(private readonly world: World, private readonly art: Art, act: Actions) {
@@ -45,6 +49,7 @@ export class Tags {
     this.lots = BUILDINGS.map((b, i) => this.tag('tag iron', b.name, () => act.build(i)));
     for (const i of Object.keys(INCOME).map(Number)) this.tills.set(i, this.tag('tag till', `Забрать монеты: ${BUILDINGS[i].name}`, () => act.collect(i, this.at[i].x, this.at[i].y)));
     this.museum = this.tag('tag iron', 'Музей', act.museum);
+    this.board = this.tag('tag iron', 'Доска бригадира', act.board);
     this.orders = [0, 1].map((k) => this.tag('tag iron order', 'Отправить поезд', () => act.ship(k, this.at[STATION].x, this.at[STATION].y + 0.1)));
     document.getElementById('game')!.insertBefore(this.box, document.getElementById('mine-hud'));
   }
@@ -61,11 +66,11 @@ export class Tags {
 
   /** Догрузились картинки: таблички собираем заново, уже со значками. */
   renew(): void {
-    for (const tag of [...this.lots, ...this.tills.values(), ...this.orders, this.museum]) tag.stamp = '';
+    for (const tag of [...this.lots, ...this.tills.values(), ...this.orders, this.museum, this.board]) tag.stamp = '';
   }
 
-  /** at — где табличка каждого места, soil — где таблички под землёй, в долях ширины экрана. shown — город сейчас на экране. */
-  update(at: readonly { x: number; y: number }[], soil: number, shown: boolean): void {
+  /** at — где табличка каждого места, man — где бригадир, soil — где таблички под землёй, в долях ширины экрана. shown — город сейчас на экране. */
+  update(at: readonly { x: number; y: number }[], man: { x: number; y: number }, soil: number, shown: boolean): void {
     this.box.hidden = !shown;
     this.at = at;
     if (!shown) return;
@@ -99,6 +104,12 @@ export class Tags {
     this.put(this.museum, world.lot(MUSEUM) === 'built', at[MUSEUM], `${world.finds.length}${prize}`, () => {
       this.museum.root.dataset.lot = prize ? 'ready' : 'open';
       return [this.title('Музей'), this.line(prize ? 'набор собран' : `${world.finds.length} из ${FINDS.size}`)];
+    });
+    const done = world.tasks.filter((t) => t.got >= t.need).length;
+    const call = waits(world);
+    this.put(this.board, world.day > 0 && world.current + 1 >= BOARD_FROM, man, `${call}${done}/${world.tasks.length}`, () => {
+      this.board.root.dataset.lot = call ? 'ready' : 'open';
+      return [this.title('Наряд'), this.line(world.gifted ? `${done}/${world.tasks.length}` : 'награда дня')];
     });
     let up = 0;
     this.orders.forEach((tag, k) => {

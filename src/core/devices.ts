@@ -92,6 +92,42 @@ export function blast(grid: SandGrid, cx: number, cy: number, bottom: number): v
   grid.wakeAll();
 }
 
+/** Крепь: щит из бревна, который перекрывает ход. Полуширина и толщина. */
+export const PROP = { half: 9, h: 3 } as const;
+
+/** Встаёт ли здесь крепь: нужен пустой ход, а не сплошная порода, и под щит не должно попасть железо или камень. */
+export function fits(g: Uint8Array, cx: number, cy: number): boolean {
+  let open = 0;
+  for (let y = cy - 1; y < cy - 1 + PROP.h; y++) {
+    for (let x = cx - PROP.half; x < cx + PROP.half; x++) {
+      const c = g[y * W + x];
+      if (c === WALL) return false;
+      if (c === EMPTY || c >= LOOSE) open++;
+    }
+  }
+  return open >= PROP.h * 5;
+}
+
+/** Поставить щит. Что под ним лежало, выталкивается вверх. */
+export function shore(grid: SandGrid, cx: number, cy: number): void {
+  const { g } = grid;
+  for (let y = cy - 1; y < cy - 1 + PROP.h; y++) {
+    for (let x = cx - PROP.half; x < cx + PROP.half; x++) {
+      const k = y * W + x;
+      const c = g[k];
+      if (c === STONE || c === HARD) continue;
+      g[k] = WALL;
+      if (c < LOOSE) continue;
+      for (let up = cy - 2; up > 0; up--) {
+        if (g[up * W + x]) continue;
+        g[up * W + x] = c;
+        break;
+      }
+    }
+  }
+  grid.wakeAll();
+}
+
 /** Есть ли что делить: створка качается только под струёй. */
 export function flowing(g: Uint8Array, cx: number, y: number): boolean {
   for (let row = y; row < y + SPLIT.axis; row++) for (let x = cx - SPLIT.half + 1; x < cx + SPLIT.half - 1; x++) if (g[row * W + x] >= LOOSE) return true;

@@ -44,5 +44,12 @@ export function problems(p: Plan): string[] {
 
 export const PLANS: readonly Plan[] = Object.keys(files).sort().map((k) => files[k]);
 
+const days = import.meta.glob<Plan>('../../daily/*.json', { eager: true, import: 'default' });
+/** Участки дня: четыре недели по кругу. */
+export const DAILY: readonly Plan[] = Object.keys(days).sort().map((k) => days[k]);
+
+/** Участок дня. day — дней с начала 1970 года по местным часам. Список начинается с понедельника, а то был четверг. */
+export const dailyAt = (day: number): Plan => DAILY[(day + 3) % DAILY.length];
+
 /** План участка по порядку. Ниже последнего файла — null. */
 export const planAt = (i: number): Plan | null => PLANS[i] ?? null;

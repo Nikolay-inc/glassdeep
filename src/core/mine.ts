@@ -1,6 +1,6 @@
 /** Участок шахты 180×272: залежи неправильной формы, бункеры, валуны, пещера с плавильней, плавка и обвал. Без Phaser и DOM. */
 
-import { FUSE, HATCH, SPENT, SPLIT, blast, flip, flowing, initial, place, swing, type Device } from './devices';
+import { FUSE, HATCH, PROP, SPENT, SPLIT, blast, fits, flip, flowing, initial, place, shore, swing, type Device } from './devices';
 import { MATERIALS, PARTS, SLACK, cellOf, materialOf, type Load, type Material } from './materials';
 import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, SandGrid, W, WALL, type GridSize } from './sand';
 
@@ -273,6 +273,8 @@ export type MineEvent =
   /** first — слиток отсюда ещё не уезжал: награда даётся один раз. */
   | { type: 'done'; section: number; first: boolean }
   | { type: 'gate' | 'fuse' | 'blast'; section: number; device: number }
+  /** Свой инструмент игрока: крепь встала, заряд подожжён, заряд взорван. Место — в клетках участка. */
+  | { type: 'shore' | 'lit' | 'boom'; section: number; x: number; y: number }
   | { type: 'find'; section: number; of: string }
   | { type: 'fail' | 'fall' | 'ready' | 'melt'; section: number };
 
@@ -288,6 +290,9 @@ export interface SavedSection {
   found?: boolean;
   hoppers: [full: boolean, good: number, bad: number][];
   devices?: number[];
+  props?: [x: number, y: number][];
+  bombs?: [x: number, y: number, left: number][];
+  tough?: boolean;
   /** Отпечаток раскладки. Участок в игре переделали — старые клетки к нему не подходят. */
   plan?: number;
 }
@@ -318,6 +323,12 @@ export class MineSection {
   found = false;
   /** Прибавка к прочности кирки в процентах. Её даёт кузница. */
   boost = 0;
+  /** Крепкая кирка: держит на половину дольше, пока участок не пройден. */
+  tough = false;
+  /** Крепи, которые поставил игрок. */
+  props: [x: number, y: number][] = [];
+  /** Его заряды и сколько им гореть. */
+  bombs: [x: number, y: number, left: number][] = [];
   private still = 0;
   /** Нетронутый участок: им обвал засыпает поле. */
   private fresh: Uint8Array | null = null;
@@ -339,7 +350,7 @@ export class MineSection {
 
   /** Сколько клеток берёт кирка вместе с прибавкой кузницы. */
   get pick(): number {
-    return this.plan.pick + Math.floor((this.plan.pick * this.boost) / 100);
+    return this.plan.pick + Math.floor((this.plan.pick * (this.boost + (this.tough ? 50 : 0))) / 100);
   }
 
   /** Сколько прочности осталось у кирки, 0..1. */
@@ -350,6 +361,7 @@ export class MineSection {
   tick(): void {
     this.t++;
     if (this.devices.length && this.phase !== 'fall') this.work();
+    if (this.bombs.length && this.phase !== 'fall') this.burn();
     switch (this.phase) {
       case 'play':
         this.grid.tick();
@@ -438,6 +450,43 @@ export class MineSection {
     return at;
   }
 
+  /** Встанет ли здесь крепь или заряд. */
+  fits(tool: 'prop' | 'charge' | 'pick', x: number, y: number): boolean {
+    if (this.phase !== 'play') return false;
+    if (tool === 'charge') return y >= 6 && y <= CAVE - 12 && x >= 6 && x <= SHAFT - 6;
+    return tool === 'pick' || (y >= 6 && y <= CAVE - 10 && x >= PROP.half + 2 && x <= SHAFT - PROP.half - 2 && fits(this.grid.g, x, y));
+  }
+
+  /** Поставить крепь поперёк хода. */
+  shore(x: number, y: number): boolean {
+    if (!this.fits('prop', x, y)) return false;
+    shore(this.grid, x, y);
+    this.props.push([x, y]);
+    this.still = 0;
+    this.emit({ type: 'shore', section: this.index, x, y });
+    return true;
+  }
+
+  /** Заложить свой заряд. */
+  charge(x: number, y: number): boolean {
+    if (!this.fits('charge', x, y)) return false;
+    this.bombs.push([x, y, FUSE]);
+    this.still = 0;
+    this.emit({ type: 'lit', section: this.index, x, y });
+    return true;
+  }
+
+  private burn(): void {
+    this.still = 0;
+    for (const b of this.bombs) {
+      if (--b[2]) continue;
+      blast(this.grid, b[0], b[1], CAVE - 6);
+      this.emit({ type: 'boom', section: this.index, x: b[0], y: b[1] });
+      this.look();
+    }
+    this.bombs = this.bombs.filter((b) => b[2] > 0);
+  }
+
   private work(): void {
     this.plan.devices!.forEach((d, i) => {
       if (d.kind === 'charge' && this.devices[i] > 0) {
@@ -497,6 +546,7 @@ export class MineSection {
     if (phase === 'done') {
       const first = !this.won;
       this.won = true;
+      this.tough = false;
       this.emit({ type: 'done', section, first });
     } else this.emit({ type: phase === 'play' ? 'ready' : phase, section });
   }
@@ -573,6 +623,8 @@ export class MineSection {
   private fall(): void {
     if (!this.fresh) {
       this.fresh = build(this.plan).g;
+      this.props = [];
+      this.bombs = [];
       this.plan.devices?.forEach((d, i) => (this.devices[i] = initial(d)));
     }
     const row = (t: number): number => Math.min(ROWS, Math.floor((t * ROWS) / FALL_SWEEP));
@@ -610,7 +662,7 @@ export class MineSection {
 
   /** Всё, кроме клеток, что отличает участок от нетронутого. */
   get marks(): number[] {
-    return [this.grid.step, this.dug, this.t, this.still, +this.won, PHASES.indexOf(this.phase), ...this.hoppers.flatMap((h) => [+h.full, h.good, h.bad]), ...this.devices];
+    return [this.grid.step, this.dug, this.t, this.still, +this.won, PHASES.indexOf(this.phase), ...this.hoppers.flatMap((h) => [+h.full, h.good, h.bad]), ...this.devices, ...this.props.flat(), ...this.bombs.flat(), ...(this.tough ? [1] : [])];
   }
 
   save(): SavedSection {
@@ -628,6 +680,9 @@ export class MineSection {
       ...(this.found ? { found: true } : {}),
       hoppers: this.hoppers.map((h) => [h.full, h.good, h.bad]),
       ...(this.devices.length ? { devices: [...this.devices] } : {}),
+      ...(this.props.length ? { props: structuredClone(this.props) } : {}),
+      ...(this.bombs.length ? { bombs: structuredClone(this.bombs) } : {}),
+      ...(this.tough ? { tough: true } : {}),
       plan: stamp(this.plan),
     };
   }
@@ -657,6 +712,9 @@ export class MineSection {
     this.reason = d.reason;
     this.hoppers.forEach((h, i) => ([h.full, h.good, h.bad] = d.hoppers[i]));
     d.devices?.forEach((v, i) => (this.devices[i] = v));
+    this.props = structuredClone(d.props ?? []);
+    this.bombs = structuredClone(d.bombs ?? []);
+    this.tough = !!d.tough;
   }
 }
 

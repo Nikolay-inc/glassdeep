@@ -163,12 +163,17 @@ export class Panel {
   /** Открыта «Вся шахта»: на панели остаётся только глубина и возврат. */
   mapped(on: boolean): void {
     document.getElementById('mine-hud')!.classList.toggle('mapped', on);
-    this.rideName.textContent = on ? 'Назад' : 'Вся шахта';
+    this.name(on ? 'Назад' : 'Вся шахта');
+  }
+
+  /** Надпись на правой кнопке. */
+  name(text: string): void {
+    this.rideName.textContent = text;
   }
 
   /** metres — глубина, pick — сколько прочности осталось от 0 до 1. */
-  update(metres: number, pick: number): void {
-    const depth = `${Math.round(metres)} м`;
+  update(metres: number | string, pick: number): void {
+    const depth = typeof metres === 'string' ? metres : `${Math.round(metres)} м`;
     if (depth !== this.shown) this.depth.textContent = this.shown = depth;
     const left = `${(pick * 100).toFixed(1)}%`;
     if (left === this.left) return;

@@ -23,6 +23,10 @@ export interface ControlsHost {
   /** Устройство под пальцем или −1. */
   device(x: number, y: number): number;
   tap(device: number): void;
+  /** Игрок держит крепь или динамит: палец ставит его, а не копает. */
+  placing(): boolean;
+  aim(x: number, y: number, finger: boolean): void;
+  place(): void;
 }
 
 export class Controls {
@@ -33,7 +37,7 @@ export class Controls {
   held: number | null = null;
 
   private readonly fingers = new Map<number, Point>();
-  private mode: 'idle' | 'wait' | 'touch' | 'dig' | 'pan' | 'dead' = 'idle';
+  private mode: 'idle' | 'wait' | 'touch' | 'dig' | 'aim' | 'pan' | 'dead' = 'idle';
   /** Устройство, на котором стоит палец. */
   private target = -1;
   private stroke: Point[] = [];
@@ -64,7 +68,7 @@ export class Controls {
 
   /** Прервать копание до следующего касания: участок сменился или пришёл прилив. */
   cancel(): void {
-    if (this.mode === 'dig' || this.mode === 'wait' || this.mode === 'touch') this.mode = 'dead';
+    if (this.mode === 'dig' || this.mode === 'wait' || this.mode === 'touch' || this.mode === 'aim') this.mode = 'dead';
     this.digging = false;
     this.brush = null;
   }
@@ -91,13 +95,17 @@ export class Controls {
     const p = this.at(e);
 
     if (this.fingers.size > 1) {
-      if (this.mode === 'wait' || this.mode === 'touch' || this.mode === 'dig') this.pan();
+      if (this.mode === 'wait' || this.mode === 'touch' || this.mode === 'dig' || this.mode === 'aim') this.pan();
       return;
     }
     if (this.camera.inTown) this.pan();
     else if (p.x >= GRAB) {
       this.pan();
       this.held = p.y;
+    } else if (this.host.placing()) {
+      this.camera.velocity = 0;
+      this.mode = 'aim';
+      this.host.aim(p.x, p.y, e.pointerType !== 'mouse');
     } else if (this.host.press()) {
       this.mode = 'dead';
     } else {
@@ -142,6 +150,10 @@ export class Controls {
       if (this.held !== null) this.held = this.at(e).y;
       return;
     }
+    if (this.mode === 'aim') {
+      const p = this.at(e);
+      return this.host.aim(p.x, p.y, e.pointerType !== 'mouse');
+    }
     if (this.mode !== 'wait' && this.mode !== 'touch' && this.mode !== 'dig') return;
     const steps = e.getCoalescedEvents?.() ?? [];
     for (const q of steps.length ? steps : [e]) this.point(this.at(q));
@@ -182,6 +194,7 @@ export class Controls {
     if (!this.fingers.delete(e.pointerId)) return;
     if (this.mode === 'wait') this.begin();
     if (this.mode === 'touch') this.host.tap(this.target);
+    if (this.mode === 'aim' && e.type === 'pointerup') this.host.place();
     if (this.fingers.size) return;
     // Палец остановился перед отпусканием — инерции нет.
     if (this.mode === 'pan' && performance.now() - this.lastMove > 80) this.camera.velocity = this.camera.drift = 0;

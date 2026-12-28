@@ -39,7 +39,7 @@ export type Lot = 'built' | 'closed' | 'poor' | 'ready';
 export const affords = (stock: Price, price: Price): boolean => Object.entries(price).every(([of, n]) => (stock[of as Material] ?? 0) >= n);
 
 /** Монеты в час у домов, которые их приносят. */
-export const INCOME: Readonly<Record<number, number>> = { [place('house')]: 3, [place('canteen')]: 5, [place('store')]: 8 };
+export const INCOME: Readonly<Record<number, number>> = { [place('house')]: 2, [place('canteen')]: 3, [place('store')]: 4 };
 /** Сколько часов дом копит монеты, пока их не забрали. С банком дольше. */
 const KEEP = 4;
 const KEEP_BANK = 8;
@@ -83,6 +83,7 @@ export function orderFor(berth: number, gains: readonly { of: Material; n: numbe
   return { of, need, got: 0, pay: need * (PAY[of] ?? 5) };
 }
 
+export const WORKSHOP = place('workshop');
 export const MUSEUM = place('museum');
 /** Монеты за полный набор находок. */
 export const SET_PRIZE = 100;

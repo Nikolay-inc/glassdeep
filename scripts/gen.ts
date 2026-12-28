@@ -1,4 +1,4 @@
-/** npm run gen -- 13 15-18: собирает участки по рецептам и пишет их в sections/. Без номеров — все, что есть в рецептах. */
+/** npm run gen -- 13 15-18: собирает участки по рецептам и пишет их в sections/. Без номеров — все, что есть в рецептах. 101-128 — участки дня в daily/. */
 import { existsSync, writeFileSync } from 'node:fs';
 import { attempt, faults, inspect, rate, STRICT } from '../src/core/bots';
 import { blocked, misses, pickFor, sketch } from '../src/core/generate';
@@ -6,7 +6,7 @@ import { findOf, hide } from '../src/core/finds';
 import { linesOf, type Plan } from '../src/core/mine';
 import { problems } from '../src/core/sections';
 import { numbers, pool, single } from './pool';
-import { RECIPES } from './recipes';
+import { DAILY, RECIPES } from './recipes';
 
 /** Сколько искать, мс, и сколько годных сравнить. */
 const LIMIT = 40_000;
@@ -24,7 +24,8 @@ function print(p: Plan & { note: string }): string {
 
 const one = single();
 if (one === null) {
-  const list = numbers(process.argv.slice(2).filter((a) => /^\d/.test(a)), Object.keys(RECIPES).map(Number));
+  const args = process.argv.slice(2).filter((a) => /^\d/.test(a));
+  const list = numbers(args, Object.keys(args.length ? { ...RECIPES, ...DAILY } : RECIPES).map(Number));
   let bad = 0;
   await pool('scripts/gen.ts', list, (n, line) => {
     console.log(`${String(n).padStart(2)}  ${line}`);
@@ -32,7 +33,7 @@ if (one === null) {
   });
   if (bad) process.exitCode = 1;
 } else {
-  const { note, ...recipe } = RECIPES[one];
+  const { note, ...recipe } = RECIPES[one] ?? DAILY[one];
   const t0 = performance.now();
   const found: { plan: Plan; score: number }[] = [];
   let seed = one * 10_000;
@@ -56,7 +57,7 @@ if (one === null) {
     // Столько же попыток, сколько у verify, и с запасом: на границе участок то годен, то нет.
     const r = inspect(plan, 40);
     if (faults(r, one - 1).length || r.shaky < 0.9 || (one > STRICT.direct && r.direct > 0.35)) continue;
-    const file = `sections/${String(one).padStart(2, '0')}.json`;
+    const file = one > 100 ? `daily/${String(one - 100).padStart(2, '0')}.json` : `sections/${String(one).padStart(2, '0')}.json`;
     const was = existsSync(file) ? 'заменён' : 'создан';
     const { seed: grain, hoppers, deposits, boulders, bands, devices, solution, pick } = plan;
     const of = findOf(one);

@@ -17,6 +17,9 @@ export interface Saved {
 /** Секунды с момента at. Если часы на телефоне перевели назад — ноль, если вперёд — не больше месяца. */
 export const since = (at: number): number => (at > 0 ? Math.max(0, Math.min(30 * 86400, (Date.now() - at) / 1000)) : 0);
 
+/** Какой сегодня день: дней с начала 1970 года по местным часам. */
+export const today = (): number => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+
 export function loadWorld(): Saved | null {
   try {
     const raw = localStorage.getItem(KEY);

@@ -4,6 +4,7 @@
  */
 import { attempt, dice } from '../src/core/bots';
 import { PLANS, planAt } from '../src/core/sections';
+import { BOARD_FROM, TOOL_LIST } from '../src/core/rewards';
 import { BUILDINGS, INCOME, TOOLS } from '../src/core/town';
 import { World } from '../src/core/world';
 import { pool, single } from './pool';
@@ -47,26 +48,39 @@ function pace(): number[] {
   });
 }
 
-function play(hand: Hand, melts: Melts[], seed: number): { late: number[]; rows: Row[]; earned: number; spent: number; tools: number; peak: number; orders: number } {
+function play(hand: Hand, melts: Melts[], seed: number): { late: number[]; rows: Row[]; earned: number; from: Record<string, number>; spent: number; tools: number; peak: number; orders: number } {
   const w = new World(planAt);
   const rnd = dice(seed);
   const late = BUILDINGS.map(() => Infinity);
   const rows: Row[] = [];
   let [earned, spent, tools, peak, orders, clock] = [0, 0, 0, 0, 0, 0];
+  /** Откуда пришли монеты. */
+  const from: Record<string, number> = { дома: 0, поезда: 0, музей: 0, сундуки: 0, доска: 0, штрек: 0 };
   const mean = Object.values(TOOLS).reduce((a, t) => a + t.price, 0) / Object.keys(TOOLS).length;
   const town = (): void => {
     BUILDINGS.forEach((b, i) => {
       if (w.build(i)) late[i] = w.current + 1 + +w.here.won - b.from;
     });
-    for (const i of Object.keys(INCOME).map(Number)) earned += w.collect(i);
+    for (const i of Object.keys(INCOME).map(Number)) from.дома += w.collect(i);
     for (const i of w.berths.keys()) {
       const pay = w.ship(i);
-      earned += pay;
+      from.поезда += pay;
       orders += +!!pay;
     }
-    for (let s = 0; s < 4; s++) earned += w.claim(s);
+    for (let s = 0; s < 4; s++) from.музей += w.claim(s);
+    while (w.chest >= 0) from.сундуки += w.openChest()!.coins ?? 0;
+    if (w.current + 1 >= BOARD_FROM) {
+      from.доска += w.takeGift()?.coins ?? 0;
+      w.tasks.forEach((_, i) => (from.доска += w.reward(i)));
+    }
   };
   const buy = (): void => {
+    // Сперва в дело идёт то, что подарили.
+    const gift = TOOL_LIST.find((t) => w.tools[t]);
+    if (gift) {
+      w.tools[gift]!--;
+      return;
+    }
     const can = Object.values(TOOLS).filter((t) => w.current + 1 >= t.from && t.price <= w.coins);
     if (!can.length) return;
     const t = can[Math.floor(rnd() * can.length)];
@@ -87,7 +101,18 @@ function play(hand: Hand, melts: Melts[], seed: number): { late: number[]; rows:
     const at = (day * 24 + VISITS[v % VISITS.length]) * 3600;
     if (v) w.pass(at - clock);
     clock = at;
+    w.dawn(day + 1);
     town();
+    // Штрек дня проходят один раз за день, вечером.
+    if (v % VISITS.length === 2 && w.drifts && w.enter()) {
+      const before = w.coins;
+      w.setAwake(w.current, w.current);
+      w.here.fillAndMelt();
+      while (w.here.phase !== 'done') w.tick();
+      w.leave();
+      from.штрек += w.coins - before;
+      town();
+    }
     for (let k = 0; k < speed[v] && !w.here.won; k++) {
       const n = w.current;
       const row = melts[n];
@@ -109,7 +134,9 @@ function play(hand: Hand, melts: Melts[], seed: number): { late: number[]; rows:
     peak = Math.max(peak, w.coins / mean);
     if (v % VISITS.length === VISITS.length - 1) rows.push({ day: day + 1, section: w.current + 1, coins: w.coins, built: w.built.length });
   }
-  return { late, rows, earned, spent, tools, peak, orders };
+  earned = Object.values(from).reduce((a, b) => a + b);
+  if (late.includes(Infinity)) from.нехватка = JSON.stringify(w.stock) as unknown as number;
+  return { late, rows, earned, from, spent, tools, peak, orders };
 }
 
 const one = single();
@@ -141,6 +168,7 @@ if (one !== null) {
     for (const d of one.rows) console.log(`  ${String(d.day).padStart(4)} ${String(d.section).padStart(8)} ${String(d.coins).padStart(7)} ${String(d.built).padStart(9)}`);
     const peak = nine((l) => l.peak);
     const tools = -nine((l) => -l.tools);
+    console.log(`  ${Object.entries(one.from).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     console.log(`  заработал ${one.earned}, потратил ${one.spent}, инструментов ${one.tools}, поездов ${one.orders}; в кошельке бывало до ${peak.toFixed(1)} инструментов`);
     if (peak > IDLE) wrong.push(`${name}: монеты копятся, до ${peak.toFixed(1)} инструментов`);
     if (tools < PLANS.length / 3) wrong.push(`${name}: денег мало, всего ${tools} инструментов`);

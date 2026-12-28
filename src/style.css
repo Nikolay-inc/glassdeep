@@ -501,7 +501,8 @@ body {
 }
 
 /* Музей: дощатая стена, на ней четыре витрины с лампой сверху. */
-#museum {
+#museum,
+#board {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -516,7 +517,8 @@ body {
     repeating-linear-gradient(90deg, #3a2618 0 13.6cqw, #1c110a 13.6cqw 14cqw, #342215 14cqw 27.6cqw, #1c110a 27.6cqw 28cqw);
 }
 
-#museum[hidden] {
+#museum[hidden],
+#board[hidden] {
   display: none;
 }
 
@@ -593,6 +595,318 @@ body {
   flex-direction: row;
   margin: 1.6cqw auto 0;
   font-size: 4.2cqw;
+}
+
+.tag[data-lot='open'] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Доска бригадира: семь дней, наряд и штрек дня. */
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 1cqw;
+  margin-top: 1.6cqw;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  min-height: 23cqw;
+  padding: 0.6cqw 0;
+  border: 0.5cqw solid #6d4a26;
+  border-radius: 1.4cqw;
+  background: #1b110acc;
+  color: inherit;
+  font: inherit;
+  font-size: 3.8cqw;
+  font-weight: 900;
+  text-shadow: inherit;
+}
+
+.slot small {
+  font-size: 3cqw;
+  opacity: 0.6;
+}
+
+.slot span,
+.pay span,
+.case header span {
+  display: flex;
+  align-items: center;
+  gap: 0.8cqw;
+}
+
+.slot span {
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.1;
+}
+
+.slot .icon {
+  max-width: 8.4cqw;
+  height: 6.6cqw;
+  object-fit: contain;
+}
+
+.slot.past {
+  opacity: 0.4;
+}
+
+.slot.ready,
+.pay.ready,
+.go {
+  border-color: #ffc864;
+  background: linear-gradient(#8a5a1c, #5b3710);
+  cursor: pointer;
+  animation: ready 1.6s ease-in-out infinite;
+}
+
+.job {
+  display: grid;
+  grid-template-columns: 1fr auto 19cqw;
+  align-items: center;
+  gap: 2cqw;
+  min-height: 12cqw;
+  border-top: 0.3cqw solid #7a543066;
+}
+
+.job:first-of-type {
+  margin-top: 1.4cqw;
+}
+
+.job p {
+  margin: 0;
+  font-size: 4.2cqw;
+  line-height: 1.15;
+  text-align: left;
+}
+
+.job small {
+  font-size: 4cqw;
+  opacity: 0.75;
+}
+
+.job.past p {
+  opacity: 0.5;
+}
+
+.pay,
+.go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 9.6cqw;
+  border: 0.5cqw solid #6d4a26;
+  border-radius: 1.6cqw;
+  color: inherit;
+  font: inherit;
+  font-size: 4cqw;
+  font-weight: 900;
+  text-shadow: inherit;
+}
+
+.pay:not(.ready) {
+  background: #1b110acc;
+}
+
+.pay .icon,
+.case header .icon {
+  height: 5cqw;
+}
+
+.go {
+  width: 60%;
+  min-height: 12cqw;
+  margin: 2cqw auto 0.6cqw;
+  font-size: 5cqw;
+}
+
+/* Инструменты: две кнопки слева от глубины и одна справа. */
+#tools {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#tools .tool {
+  position: absolute;
+  top: calc(2.5cqw + env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12cqw;
+  height: 13cqw;
+  padding: 0;
+  border: 0.7cqw solid #8f6a35;
+  border-radius: 2.6cqw;
+  background: linear-gradient(#3a3530, #1a1715);
+  box-shadow: 0 1cqw 1.6cqw #000a, inset 0 0.4cqw 0.4cqw #ffffff1c;
+  color: inherit;
+  font: inherit;
+  font-size: 3.5cqw;
+  font-weight: 900;
+  text-shadow: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#tools .tool[hidden],
+#mine-hud.town #tools,
+#mine-hud.mapped #tools {
+  display: none;
+}
+
+#tools .prop {
+  left: 2.5cqw;
+}
+
+#tools .pick {
+  left: 15.5cqw;
+}
+
+#tools .charge {
+  right: 2.5cqw;
+}
+
+#tools .tool > .icon {
+  max-width: 10cqw;
+  height: 8.6cqw;
+  margin-top: -2.4cqw;
+  object-fit: contain;
+}
+
+#tools .tool span {
+  position: absolute;
+  right: 0;
+  bottom: 0.2cqw;
+  left: 0;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5cqw;
+}
+
+#tools .tool span .icon {
+  height: 3.4cqw;
+}
+
+#tools .tool.poor {
+  filter: grayscale(0.8) brightness(0.75);
+}
+
+#tools .tool.armed,
+#tools .tool.on {
+  border-color: #ffc864;
+  background: linear-gradient(#8a5a1c, #5b3710);
+}
+
+#tools .tool.armed {
+  animation: ready 1s ease-in-out infinite;
+}
+
+/* Сундук за каждые 225 метров. */
+#chest {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  border: 0;
+  background: radial-gradient(circle at 50% 48%, #1a0f0899 20%, #070403e6 75%);
+  color: #f4e4c4;
+  font: inherit;
+  font-size: 8cqw;
+  font-weight: 900;
+  text-shadow: 0 0.5cqw 0.4cqw #000c;
+  cursor: pointer;
+  animation: appear 0.4s;
+}
+
+#chest[hidden] {
+  display: none;
+}
+
+#chest > .icon {
+  position: relative;
+  height: 44cqw;
+  filter: drop-shadow(0 3cqw 3cqw #000c) brightness(1.2);
+  animation: chest 2.4s ease-in-out infinite;
+}
+
+#chest small {
+  font-size: 4.4cqw;
+  opacity: 0.8;
+}
+
+.chest-glow {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  width: 120cqw;
+  height: 120cqw;
+  margin: -66cqw 0 0 -60cqw;
+  background: radial-gradient(circle, #ffb34466, #ff9a2c22 38%, transparent 62%);
+}
+
+#chest.open {
+  animation: gone 1.9s both;
+}
+
+.chest-loot {
+  position: relative;
+  display: flex;
+  gap: 7cqw;
+  animation: loot 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+.chest-loot span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4cqw;
+}
+
+.chest-loot .icon {
+  height: 19cqw;
+  filter: drop-shadow(0 1.4cqw 1.4cqw #000c);
+}
+
+@keyframes chest {
+  0%, 70%, 100% { transform: none; }
+  76%, 88% { transform: rotate(-3deg) translateY(-1cqw); }
+  82%, 94% { transform: rotate(3deg) translateY(-1cqw); }
+}
+
+@keyframes loot {
+  from { opacity: 0; transform: scale(0.3) translateY(14cqw); }
+}
+
+@keyframes gone {
+  0%, 82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+#veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #050302;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.38s;
+}
+
+#veil.on {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* Бригадир: портрет и короткая фраза под глубиной. */

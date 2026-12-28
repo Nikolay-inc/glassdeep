@@ -2,6 +2,7 @@
 
 import { nextStep } from '../../core/hints';
 import { ROWS, type MineEvent, type MineSection, type Point } from '../../core/mine';
+import { BOARD_FROM } from '../../core/rewards';
 import { BUILDINGS } from '../../core/town';
 import type { World } from '../../core/world';
 import { artUrl, type Art } from '../art';
@@ -67,7 +68,7 @@ export class Guide {
   private left = 0;
   private line = '';
   /** Участок, фразу которого уже сказали, и сколько на нём было обвалов. */
-  private greeted = -1;
+  private greeted: unknown = null;
   private falls = 0;
 
   constructor(private readonly world: World, art: Art, private readonly seen: Set<string>) {
@@ -108,7 +109,8 @@ export class Guide {
   }
 
   on(e: MineEvent): void {
-    const s = this.world.section(e.section)!;
+    const s = this.world.section(e.section);
+    if (!s) return;
     if (e.type === 'fail') {
       this.falls++;
       const line = FAILS[s.reason];
@@ -122,8 +124,8 @@ export class Guide {
     const { world } = this;
     const s = world.here;
     this.left = Math.max(0, this.left - dt);
-    if (this.greeted !== s.index) {
-      this.greeted = s.index;
+    if (this.greeted !== s) {
+      this.greeted = s;
       this.falls = 0;
     }
     if (!at.away && at.inTown) this.town();
@@ -138,9 +140,11 @@ export class Guide {
   private mine(s: MineSection, at: Scene): void {
     const n = s.index + 1;
     if (this.left > 0 || at.digging) return;
+    if (this.world.drift) return void this.once('drift', 'Это штрек дня. Он сегодня один на всех');
     if (LESSONS[n]?.start && this.once(`s${n}`, LESSONS[n].start!)) return;
     // Первый дом строят сразу, туда ведёт камера. Про остальные бригадир напоминает по одному разу.
     const ready = BUILDINGS.findIndex((_, i) => i > 0 && this.world.lot(i) === 'ready');
+    if (s.dug === 0 && this.world.sells('prop') && this.once('prop', 'Мастерская делает крепи: вон, в углу. Перекроют любой ход')) return;
     if (ready > 0 && s.dug === 0) this.once(`ready${ready}`, ready === 1 ? 'Хватает на столовую. Жми «Вся шахта», там город' : `Наверху можно строить: ${BUILDINGS[ready].name.toLowerCase()}`);
   }
 
@@ -151,6 +155,7 @@ export class Guide {
     if (world.lot(0) === 'ready') return void this.once('house', 'Стекла как раз на дом. Строй!', 60);
     if (world.berths.some((b) => 'order' in b) && this.once('order', 'Поезд ждёт слитков. Наплавим — заплатят')) return;
     if (world.till(0).full >= 0.12 && this.once('till', 'Дома копят монеты. Забирай!')) return;
+    if (world.day && !world.gifted && world.current + 1 >= BOARD_FROM && this.once('board', 'Загляни на мою доску: там награда и наряд')) return;
     if (world.built.length >= 2 && !world.built.includes(STATION)) this.once('stroll', 'Веди пальцем вбок: улица длинная');
   }
 
@@ -163,7 +168,7 @@ export class Guide {
     if (!free || this.idle < TIME.wait) return;
     const next = nextStep(s);
     if (!next) return;
-    const line = LESSONS[n]?.steps?.[next.i];
+    const line = this.world.drift ? undefined : LESSONS[n]?.steps?.[next.i];
     const helped = this.world.built.includes(SCHOOL) || this.falls >= STUCK;
     if (!line && !helped) return;
     const wait = line ? TIME.wait : TIME.think;
