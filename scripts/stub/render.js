@@ -26,6 +26,7 @@ const JOBS = {
   dynamite: [17, 480, 560, 1.06],
   detonator: [18, 480, 560, 1.06],
   chute: [19, 640, 560, 0.95],
+  ...Object.fromEntries(['thing', 'relic', 'fossil', 'gem'].flatMap((set, s) => [1, 2, 3, 4, 5, 6].map((n) => [`${set}_${n}`, [100 + s * 6 + n - 1, 420, 420, 1.12]]))),
   sky: [50, 1080, 1620, 1],
   ui_button: [30, 1000, 400, 0.48],
   ui_button_red: [31, 1000, 400, 0.48],

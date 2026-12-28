@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "gen": "vite-node scripts/gen.ts",
+    "finds": "vite-node scripts/finds.ts",
     "verify": "vite-node scripts/verify.ts",
     "art": "node scripts/art.mjs",
     "art:add": "node scripts/art-add.mjs"

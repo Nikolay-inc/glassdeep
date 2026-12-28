@@ -358,6 +358,43 @@ body {
   100% { opacity: 0; transform: translateY(-14cqw) scale(1); }
 }
 
+/* Табличка с находкой под глубиной. */
+#found {
+  position: absolute;
+  top: calc(17cqw + env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 2.6cqw;
+  padding: 2.2cqw 5cqw 2.2cqw 4cqw;
+  font-size: 5cqw;
+  line-height: 1.1;
+  white-space: nowrap;
+  animation: found 3.2s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+#found.real {
+  border-width: 4cqw;
+  padding: 0 3cqw 0 1cqw;
+}
+
+#found small {
+  display: block;
+  font-size: 3.4cqw;
+  opacity: 0.75;
+}
+
+#found .icon {
+  height: 11cqw;
+}
+
+@keyframes found {
+  0% { opacity: 0; transform: translate(-50%, -6cqw) scale(0.8); }
+  10% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+  16%, 84% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -4cqw) scale(0.96); }
+}
+
 /* Переключатели стенда ?lab=1. */
 #lab {
   position: absolute;

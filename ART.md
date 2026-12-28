@@ -258,6 +258,12 @@ Fossils, six separate pieces: ammonite, trilobite, fish skeleton in stone, dinos
 Old lost miner things, six separate objects: rusty pocket watch, broken lantern, old helmet, tin mug, iron key, small locked chest. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
 ```
 
+- [ ] **finds_relics** · `white` · 3:2 · находки: древности степи · нарезать: relic_1..6
+
+```text
+Ancient steppe relics, six separate objects: golden Scythian comb with animals, round bronze mirror with a handle, small clay amphora, old silver coin, bronze arrowhead, small stone idol statue. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
+```
+
 ## Волна 4. Город (этап 4)
 
 - [ ] **b_canteen** · `white` · 1:1 · столовая

@@ -42,6 +42,8 @@ export interface Plan {
   /** Пласты твёрдой породы на всю ширину: середина и толщина. */
   bands?: readonly { y: number; h: number }[];
   devices?: readonly Device[];
+  /** Вещь, спрятанная в породе: имя картинки и место. На клетки не влияет. */
+  find?: { of: string; cx: number; cy: number };
   solution: readonly Step[];
   seed: number;
 }
@@ -238,6 +240,9 @@ const sec = (t: number): number => Math.round(t * STEPS_PER_SECOND);
 /** Плавка по шагам: печь разгорелась, бункеры опускаются, металл потёк, остыл, вагонетка поехала. */
 export const MELT = { drain: sec(0.55), pour: sec(1.15), cool: sec(2.25), end: sec(3) } as const;
 
+/** Радиус находки в клетках. */
+export const FIND = 5;
+
 /** Пауза перед обвалом, чтобы игрок увидел причину. */
 export const FAIL = sec(0.9);
 /** Обвал: сколько всего и за сколько волна породы проходит участок сверху вниз. */
@@ -264,6 +269,7 @@ export type MineEvent =
   /** first — слиток отсюда ещё не уезжал: награда даётся один раз. */
   | { type: 'done'; section: number; first: boolean }
   | { type: 'gate' | 'fuse' | 'blast'; section: number; device: number }
+  | { type: 'find'; section: number; of: string }
   | { type: 'fail' | 'fall' | 'ready' | 'melt'; section: number };
 
 export interface SavedSection {
@@ -275,6 +281,7 @@ export interface SavedSection {
   dug: number;
   reason: Reason;
   won: boolean;
+  found?: boolean;
   hoppers: [full: boolean, good: number, bad: number][];
   devices?: number[];
   /** Отпечаток раскладки. Участок в игре переделали — старые клетки к нему не подходят. */
@@ -303,6 +310,8 @@ export class MineSection {
   reason: Reason = 'button';
   /** Слиток отсюда уже уехал наверх. Остаётся и после нового обвала. */
   won = false;
+  /** Находка откопана. Обвал её обратно не прячет. */
+  found = false;
   private still = 0;
   /** Нетронутый участок: им обвал засыпает поле. */
   private fresh: Uint8Array | null = null;
@@ -363,7 +372,30 @@ export class MineSection {
     const n = this.grid.carve(ax, ay, bx, by, this.phase === 'done' ? 1e9 : this.plan.pick - this.dug);
     if (n) this.still = 0;
     if (this.phase === 'play') this.dug += n;
+    if (n) this.look();
     return n;
+  }
+
+  /** Насколько находка очищена от породы, 0..1. */
+  get bared(): number {
+    const f = this.plan.find;
+    if (!f) return 0;
+    let [all, open] = [0, 0];
+    for (let y = -FIND; y <= FIND; y++) {
+      for (let x = -FIND; x <= FIND; x++) {
+        if (x * x + y * y > FIND * FIND) continue;
+        all++;
+        if (this.grid.g[(f.cy + y) * W + f.cx + x] !== DIRT) open++;
+      }
+    }
+    return open / all;
+  }
+
+  /** Не показалась ли находка? Хватит, если её очистили наполовину. */
+  private look(): void {
+    if (!this.plan.find || this.found || this.bared < 0.5) return;
+    this.found = true;
+    this.emit({ type: 'find', section: this.index, of: this.plan.find.of });
   }
 
   /** Тап по устройству. Люк открывается и закрывается, у динамита загорается фитиль. */
@@ -403,6 +435,7 @@ export class MineSection {
         this.devices[i] = SPENT;
         blast(this.grid, d.cx, d.y, CAVE - 6);
         this.emit({ type: 'blast', section: this.index, device: i });
+        this.look();
       }
       if (d.kind === 'split' && this.grid.step % SPLIT.swing === 0 && flowing(this.grid.g, d.cx, d.y)) {
         flip(this.grid, d.cx, d.y, this.devices[i]);
@@ -581,6 +614,7 @@ export class MineSection {
       dug: this.dug,
       reason: this.reason,
       won: this.won,
+      ...(this.found ? { found: true } : {}),
       hoppers: this.hoppers.map((h) => [h.full, h.good, h.bad]),
       ...(this.devices.length ? { devices: [...this.devices] } : {}),
       plan: stamp(this.plan),
@@ -597,6 +631,7 @@ export class MineSection {
   /** Если участок с тех пор переделали, он остаётся нетронутым, но слиток второй раз не даёт. */
   restore(d: SavedSection): void {
     this.won = d.won;
+    this.found = !!d.found;
     const cells = new Uint8Array(this.grid.g.length);
     if (!PHASES.includes(d.phase)) throw new Error('Битое сохранение');
     unpack(d.cells, cells);

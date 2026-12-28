@@ -10,6 +10,7 @@
     { "of": "quartz", "cx": 100, "cy": 112, "rx": 27, "ry": 18, "lean": 0.15 }
   ],
   "boulders": [],
+  "find": { "of": "thing_1", "cx": 24, "cy": 112 },
   "solution": [
     [
       [ 102, 52 ],

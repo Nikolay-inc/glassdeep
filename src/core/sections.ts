@@ -1,6 +1,7 @@
 /** Участки из файлов sections/*.json. Номер файла — порядок сверху вниз. */
 
 import { BLAST, HATCH, POCKET, SPLIT } from './devices';
+import { FINDS } from './finds';
 import { MATERIALS, PARTS } from './materials';
 import { CAVE, SHAFT, linesOf, type Plan } from './mine';
 
@@ -33,6 +34,10 @@ export function problems(p: Plan): string[] {
       need(d.y - POCKET > 0 && d.y + POCKET < CAVE - 8, `полок на строке ${d.y} не помещается`);
     } else if (d.kind === 'charge') need(d.y - BLAST > 0 && d.y + BLAST < CAVE, `динамит на строке ${d.y} достанет до пещеры`);
     else need(d.cx - SPLIT.half > 4 && d.cx + SPLIT.half < SHAFT - 4 && d.y > 8 && d.y + SPLIT.h < CAVE - 12, `разделитель на ${d.cx},${d.y} не помещается`);
+  }
+  if (p.find) {
+    need(FINDS.has(p.find.of), `неизвестная находка ${p.find.of}`);
+    need(p.find.cx > 12 && p.find.cx < SHAFT - 12 && p.find.cy > 12 && p.find.cy < CAVE - 12, `находка на ${p.find.cx},${p.find.cy} у самого края`);
   }
   return bad;
 }

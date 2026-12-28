@@ -2,6 +2,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { attempt, faults, inspect, rate, STRICT } from '../src/core/bots';
 import { blocked, misses, pickFor, sketch } from '../src/core/generate';
+import { findOf, hide } from '../src/core/finds';
 import { linesOf, type Plan } from '../src/core/mine';
 import { problems } from '../src/core/sections';
 import { numbers, pool, single } from './pool';
@@ -18,7 +19,7 @@ const taste = (p: Plan): number => blocked(p) + Math.min(9, linesOf(p.solution).
 function print(p: Plan & { note: string }): string {
   const flat = (v: unknown): string => JSON.stringify(v).replace(/([,:])/g, '$1 ').replace(/([{])/g, '$1 ').replace(/([}])/g, ' $1');
   const rows = (list: readonly unknown[]): string => (list.length ? `[\n${list.map((v) => `    ${flat(v)}`).join(',\n')}\n  ]` : '[]');
-  return `{\n${Object.entries(p).map(([k, v]) => `  "${k}": ${Array.isArray(v) ? rows(v) : JSON.stringify(v)}`).join(',\n')}\n}\n`;
+  return `{\n${Object.entries(p).map(([k, v]) => `  "${k}": ${Array.isArray(v) ? rows(v) : typeof v === 'object' ? flat(v) : JSON.stringify(v)}`).join(',\n')}\n}\n`;
 }
 
 const one = single();
@@ -52,12 +53,16 @@ if (one === null) {
   found.sort((a, b) => b.score - a.score);
   let line = `нет: попыток ${seed - one * 10_000}, собрано ${made}, ${JSON.stringify(misses)}`;
   for (const { plan, score } of found) {
-    const r = inspect(plan);
-    if (faults(r, one - 1).length) continue;
+    // Столько же попыток, сколько у verify, и с запасом: на границе участок то годен, то нет.
+    const r = inspect(plan, 40);
+    if (faults(r, one - 1).length || r.shaky < 0.9 || (one > STRICT.direct && r.direct > 0.35)) continue;
     const file = `sections/${String(one).padStart(2, '0')}.json`;
     const was = existsSync(file) ? 'заменён' : 'создан';
     const { seed: grain, hoppers, deposits, boulders, bands, devices, solution, pick } = plan;
-    writeFileSync(file, print({ note, seed: grain, hoppers, deposits, boulders, ...(bands ? { bands } : {}), ...(devices ? { devices } : {}), solution, pick }));
+    const of = findOf(one);
+    const spot = of ? hide(plan) : null;
+    if (of && !spot) continue;
+    writeFileSync(file, print({ note, seed: grain, hoppers, deposits, boulders, ...(bands ? { bands } : {}), ...(devices ? { devices } : {}), ...(of && spot ? { find: { of, cx: spot.cx, cy: spot.cy } } : {}), solution, pick }));
     line = `${was}, выбран из ${found.length}, оценка ${score.toFixed(1)}, неточный ${r.shaky * 100} %, прямой ${r.direct * 100} %, случайный ${r.random * 100} %, ${((performance.now() - t0) / 1000).toFixed(0)} с`;
     break;
   }

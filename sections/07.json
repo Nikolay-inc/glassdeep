@@ -12,6 +12,7 @@
   "boulders": [
     { "cx": 138, "cy": 128, "rx": 19, "ry": 14 }
   ],
+  "find": { "of": "thing_3", "cx": 58, "cy": 54 },
   "solution": [
     [
       [ 92, 51 ],

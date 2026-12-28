@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, linesOf, type MineEvent, type Point, type Step } from '../core/mine';
 import { BLAST } from '../core/devices';
+import { FINDS } from '../core/finds';
 import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sand';
 import type { World } from '../core/world';
 import type { Art, Pictures } from './art';
 import { CELL, Camera, GROUND } from './camera';
 import { Controls } from './controls';
 import { Fx } from './mine/fx';
-import { Lift } from './mine/lift';
+import { CABIN, Lift } from './mine/lift';
 import { MineMap } from './mine/map';
 import { Panel } from './mine/panel';
 import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
@@ -18,6 +19,7 @@ import { Sound } from './mine/sound';
 import { strataNear } from './mine/strata';
 import { Switches } from './mine/switches';
 import { Town } from './mine/town';
+import { FLIGHT, flying, hidden, type Flying } from './mine/treasure';
 
 /** За кадр не больше стольких шагов: дальше мир замедляется, но не пропускает шаги. */
 const MAX_STEPS = 8;
@@ -68,6 +70,8 @@ export class MineScene extends Phaser.Scene {
   private show: { steps: readonly Step[]; step: number; at: number; rest: number; y0: number } | null = null;
   /** Вспышка взрыва: место и сколько прошло. */
   private flash: { x: number; y: number; t: number } | null = null;
+  /** Находка летит в клеть. */
+  private loot: Flying | null = null;
   /** Подсказка новичку: где сейчас кирка-призрак и насколько она видна. */
   private hint: { x: number; y: number; alpha: number; trail: Point[] } | null = null;
   private idle = 0;
@@ -292,6 +296,11 @@ export class MineScene extends Phaser.Scene {
     for (const e of world.takeEvents()) this.on(e);
 
     this.carry(dt);
+    if (this.loot && (this.loot.t += dt) >= FLIGHT) {
+      const [w, h] = this.size(this.loot.name);
+      this.lift.send([{ name: this.loot.name, w: w * 0.8, h: h * 0.8 }]);
+      this.loot = null;
+    }
     this.teach(dt);
     this.light(dt);
     this.town.update(GROUND, view.left, now / 1000, dt, fx);
@@ -371,7 +380,7 @@ export class MineScene extends Phaser.Scene {
     l.t += dt;
     if (!l.sent && l.t >= LOADED) {
       l.sent = true;
-      this.lift.send(this.world.section(l.section)!.gains().map(({ of }) => `ingot_${INGOT[of]}`));
+      this.lift.send(this.world.section(l.section)!.gains().map(({ of }) => ({ name: `ingot_${INGOT[of]}`, w: 14, h: 5.6, hot: true })));
     }
     if (l.t < LOADED + 0.55) return;
     this.leaving = null;
@@ -381,6 +390,9 @@ export class MineScene extends Phaser.Scene {
       this.resetLamp();
     } else this.view.goTo(this.view.town, 2.6);
   }
+
+  /** Размер находки на экране, клетки. */
+  private readonly size = (name: string): readonly [number, number] => (this.start.art.has(name) ? this.start.art.cells(name) : [12, 12]);
 
   private on(e: MineEvent): void {
     const s = this.world.section(e.section)!;
@@ -405,6 +417,14 @@ export class MineScene extends Phaser.Scene {
         this.shake = 3.2;
         this.flash = { x: d.cx, y, t: 0 };
       }
+    }
+    if (e.type === 'find') {
+      const { cx, cy } = s.plan.find!;
+      this.audio.find();
+      this.hud.found(e.of, FINDS.get(e.of)!);
+      for (let i = 0; i < 16; i++) this.fx.ember(cx + Math.random() * 12 - 6, y0 + cy + Math.random() * 12 - 6);
+      this.loot = { name: e.of, x: cx + 0.5, y: y0 + cy + 0.5, t: 0 };
+      this.save(true);
     }
     if (e.type === 'fail' && s.reason === 'pick') {
       this.hud.snap();
@@ -455,7 +475,10 @@ export class MineScene extends Phaser.Scene {
     const t0 = performance.now();
     const time = t0 / 1000;
     const { view: v, smelters } = this;
-    if (this.late) this.mine.assets.adopt(this.late);
+    if (this.late) {
+      this.mine.assets.adopt(this.late);
+      this.start.art.add(this.late);
+    }
     this.late = null;
     const shown = [...smelters.values()];
     const f = this.frame(time, v.top, v.rows, shown, this.lift.draw(v.top, v.top + v.rows, time));
@@ -463,6 +486,13 @@ export class MineScene extends Phaser.Scene {
       const { x, y, alpha, trail } = this.hint;
       for (const [dx, dy] of trail) f.front.push({ name: 'dot', x: dx - 3, y: dy - 3, w: 6, h: 6, self: 1, tint: [1, 1, 1, alpha] });
       f.front.push({ name: 'ic_pickaxe', x: x - 8, y: y - 9, w: 32, h: 32, self: 1, tint: [2.7, 2.5, 2.2, alpha] });
+    }
+    for (const { s } of shown) hidden(s, this.lamp, time, this.size, f.front);
+    if (this.loot) {
+      const { things, lamp } = flying(this.loot, { x: CABIN.x + CABIN.w / 2, y: this.lift.y + CABIN.h - 6 }, time, this.size);
+      f.front.push(...things);
+      f.lamps.splice(1, 0, lamp);
+      f.lamps.length = Math.min(f.lamps.length, LIGHTS);
     }
     f.front.push(...this.blurred(shown));
     const main = smelters.get(v.focus);

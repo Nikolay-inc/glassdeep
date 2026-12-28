@@ -118,6 +118,11 @@ export class Sound {
   }
 
   /** Слиток готов: звон и стук о вагонетку. */
+  /** Находка: звон стекла вверх по нотам. */
+  find(): void {
+    if (!this.ready) return;
+    [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.9, 0.045, i * 0.11));
+  }
   ingot(): void {
     if (!this.ready) return;
     this.knock(900, 0.09, 0.4, 0, 1.5);

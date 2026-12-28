@@ -24,6 +24,7 @@ export interface SavedWorld {
   awake: [number, number];
   deep: number;
   stock: Stock;
+  finds?: string[];
   /** Только открытые участки: остальные такие же, как в файлах. */
   sections: SavedSection[];
 }
@@ -36,6 +37,8 @@ export class World {
   deep = 0;
   /** Сколько слитков уехало наверх. */
   stock: Stock = {};
+  /** Что откопано и уехало наверх, по порядку. */
+  finds: string[] = [];
   events: MineEvent[] = [];
   /** Если задан, сюда пишется весь ввод. */
   record: Op[] | null = null;
@@ -138,6 +141,7 @@ export class World {
 
   private on(e: MineEvent): void {
     this.events.push(e);
+    if (e.type === 'find' && !this.finds.includes(e.of)) this.finds.push(e.of);
     if (e.type !== 'done' || !e.first) return;
     for (const { of, n } of this.made[e.section].gains()) this.stock[of] = (this.stock[of] ?? 0) + n;
     this.deep = Math.max(this.deep, (e.section + 1) * ROWS);
@@ -157,6 +161,7 @@ export class World {
       s.marks.forEach(mix);
     }
     for (const v of [this.step, this.deep, this.current, ...this.awake, ...Object.entries(this.stock).sort().map(([, n]) => n)]) mix(v);
+    for (const c of this.finds.join()) mix(c.charCodeAt(0));
     return (h >>> 0).toString(16).padStart(8, '0');
   }
 
@@ -167,6 +172,7 @@ export class World {
       awake: [...this.awake],
       deep: this.deep,
       stock: { ...this.stock },
+      finds: [...this.finds],
       sections: Array.from({ length: this.current + 1 }, (_, i) => this.kept[i] ?? this.section(i)!.save()),
     };
   }
@@ -191,6 +197,7 @@ export class World {
     w.awake = [...d.awake];
     w.deep = d.deep;
     w.stock = { ...d.stock };
+    w.finds = [...(d.finds ?? [])];
     w.made.length = 0;
     w.kept.splice(0, w.kept.length, ...d.sections);
     w.current = d.sections.length - 1;

@@ -9,11 +9,19 @@ export const CABIN = { x: SHAFT - 0.4, w: 10.8, h: 25 } as const;
 const DOCK = 244.5;
 const WOOD: Thing['tint'] = [0.75, 0.72, 0.7, 1];
 
+/** Слиток или находка: картинка, размер в клетках, раскалён ли. */
+export interface Cargo {
+  name: string;
+  w: number;
+  h: number;
+  hot?: boolean;
+}
+
 export class Lift {
   /** Верх клети в строках мира. */
   y: number;
-  /** Что лежит в клети: имена картинок. */
-  cargo: string[] = [];
+  /** Что лежит в клети. */
+  cargo: Cargo[] = [];
   /** Клеть доехала до поверхности со слитками. */
   arrived: () => void = () => undefined;
   private v = 0;
@@ -33,8 +41,11 @@ export class Lift {
     return section * ROWS + DOCK;
   }
 
-  send(cargo: string[]): void {
-    this.cargo = cargo;
+  /** Клеть уже едет — вещь кладут к остальным. */
+  send(cargo: Cargo[]): void {
+    this.cargo = this.sending ? [...this.cargo, ...cargo] : cargo;
+    if (this.sending) return;
+    this.wait = 0;
     this.sending = true;
     this.v = 0;
   }
@@ -74,7 +85,11 @@ export class Lift {
     const x = CABIN.x + CABIN.w / 2;
     // Трос идёт от колеса копра.
     front.push({ name: 'dark', x: x - 0.25, y: this.ground - 68, w: 0.5, h: this.y - this.ground + 70 });
-    this.cargo.forEach((name, i) => front.push({ name, x: CABIN.x - 1.6 + i * 1.2, y: this.y + CABIN.h - 6.4 - i * 3.4, w: 14, h: 5.6, heat: 0.22, relief: 0.8 }));
+    let floor = this.y + CABIN.h - 0.8;
+    this.cargo.forEach(({ name, w, h, hot }, i) => {
+      front.push({ name, x: hot ? CABIN.x - 1.6 + i * 1.2 : x - w / 2, y: floor - h, w, h, heat: hot ? 0.22 : 0, relief: 0.8, tint: hot ? undefined : [2.2, 2, 1.8, 1] });
+      floor -= hot ? 3.4 : h;
+    });
     front.push({ name: 'lift', x: CABIN.x, y: this.y, w: CABIN.w, h: CABIN.h, relief: 0.8, tint: [1.3, 1.25, 1.2, 1] });
     const k = 0.55 * flicker(time, 9);
     return { back, front, lamps: [{ x, y: this.y + 6, z: 9, radius: 30, face: 1, color: [1.9 * k, 1.12 * k, 0.46 * k] }] };

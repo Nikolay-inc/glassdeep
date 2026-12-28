@@ -11,6 +11,7 @@
     { "of": "coal", "cx": 85, "cy": 112, "rx": 28, "ry": 17, "lean": 0.1 }
   ],
   "boulders": [],
+  "find": { "of": "thing_5", "cx": 50, "cy": 158 },
   "solution": [
     [
       [ 85, 128 ],

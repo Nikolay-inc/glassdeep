@@ -59,7 +59,7 @@ export class Smelter {
   private readonly posts: number[];
   private readonly wall: { right: number; left: number };
 
-  constructor(private readonly s: MineSection) {
+  constructor(readonly s: MineSection) {
     this.y0 = s.index * ROWS;
     const seed = s.plan.seed + s.index * 7;
     const spot = (n: number): number => {

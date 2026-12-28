@@ -110,6 +110,25 @@ export class Panel {
     box.addEventListener('animationend', () => box.remove());
   }
 
+  /** Табличка с находкой: появляется под глубиной и сама уходит. */
+  found(icon: string, title: string): void {
+    document.getElementById('found')?.remove();
+    const text = document.createElement('div');
+    const head = document.createElement('small');
+    head.textContent = 'Находка';
+    text.append(head, title);
+    const image = this.art.image(icon)?.cloneNode() as HTMLImageElement | undefined;
+    if (image) {
+      image.className = 'icon';
+      image.alt = '';
+    }
+    const box = el('div', 'found', ...(image ? [image] : []), text);
+    box.setAttribute('role', 'status');
+    this.frame(box, 'ui_plate', 0.36);
+    document.getElementById('mine-hud')!.append(box);
+    box.addEventListener('animationend', () => box.remove());
+  }
+
   /** Открыта «Вся шахта»: на панели остаётся только глубина и возврат. */
   mapped(on: boolean): void {
     document.getElementById('mine-hud')!.classList.toggle('mapped', on);

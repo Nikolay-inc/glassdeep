@@ -25,6 +25,8 @@ const LATER: readonly (readonly [number, RegExp])[] = [
   [9, /^(gate_|girder)/],
   [18, /^(dynamite|splitter|tex_granite)/],
   [36, /^(lump|pile)_copper/],
+  // Находки игру не держат: без картинки вместо вещи просто блестит порода.
+  [Infinity, /^(thing|relic|fossil|gem)_/],
 ];
 /** Картинки, без которых участок section не показать. */
 export const startNames = (section = 0): string[] =>
