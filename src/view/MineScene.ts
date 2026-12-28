@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { ROWS, type MineEvent, type Point } from '../core/mine';
-import { DIRT, EMPTY, STEPS_PER_SECOND, W, WALL } from '../core/sand';
+import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, type MineEvent, type Point } from '../core/mine';
+import { DIRT, EMPTY, STEPS_PER_SECOND, STONE, W, WALL } from '../core/sand';
 import type { World } from '../core/world';
 import type { Art } from './art';
 import { CELL, Camera, GROUND } from './camera';
@@ -12,6 +12,7 @@ import { LEVELS, LEVEL_NAMES, QUALITY, QualityPicker } from './mine/quality';
 import { MineRenderer, type Frame, type Lamp, type Thing } from './mine/renderer';
 import { LIGHTS } from './mine/shaders';
 import { INGOT, LOADED, Smelter, drawn } from './mine/smelter';
+import { Sound } from './mine/sound';
 import { layerNear } from './mine/strata';
 import { Switches } from './mine/switches';
 import { Town } from './mine/town';
@@ -41,6 +42,7 @@ export class MineScene extends Phaser.Scene {
   readonly fx = new Fx();
   readonly town = new Town();
   readonly lift = new Lift(GROUND);
+  private readonly audio = new Sound();
   /** Время кадра и доля подготовки картинки, мс. */
   readonly times = { frame: 0, sim: 0, draw: 0 };
   /** Для замеров: ждать, пока видеокарта закончит кадр. */
@@ -133,7 +135,11 @@ export class MineScene extends Phaser.Scene {
     }
     if (n > 0) {
       this.fx.dig(x1, y1, n);
+      this.audio.dig(n);
       this.shake = Math.min(1, this.shake + n * 0.006);
+    } else if (d > 0.4 && this.world.here.phase === 'play' && this.cell(x1, y1) === STONE && y1 % ROWS < CAVE) {
+      this.fx.strike(x1 - (dx / d) * 2, y1 - (dy / d) * 2);
+      this.audio.stone();
     }
   }
 
@@ -245,7 +251,14 @@ export class MineScene extends Phaser.Scene {
       const m = smelters.get(i)!;
       m.update(time, dt, this.fx, lift);
       if (s.phase === 'melt') this.shake = Math.max(this.shake, 0.16 * m.fire);
+      if (s.phase === 'fall' && s.t < FALL_SWEEP) {
+        this.shake = 1.5;
+        this.fx.fall(i * ROWS + s.front);
+      }
+      if (s.phase === 'fail' && s.reason === 'spoiled') for (const h of s.hoppers) if (h.bad > h.need * SPOILED && Math.random() < 0.4) this.fx.fume(h.cx + Math.random() * 20 - 10, i * ROWS + HOPPER_TOP + 12);
     }
+    const s = world.section(view.focus)!;
+    this.audio.update(world.moved / 90, s.phase === 'fall' ? 1 - s.t / FALL_SWEEP / 1.4 : s.phase === 'fail' ? 0.25 : 0, s.phase === 'melt' ? 1 : (smelters.get(s.index)?.fire ?? 0) * 0.12);
     const inTown = view.cy < view.frame(0) - 20;
     lift.update(inTown ? null : lift.dock(this.leaving?.section ?? view.focus), this.controls.held, dt);
   }
@@ -269,10 +282,25 @@ export class MineScene extends Phaser.Scene {
   }
 
   private on(e: MineEvent): void {
-    if (e.type === 'fall') this.controls.cancel();
-    if (e.type === 'melt') this.controls.cancel();
+    const s = this.world.section(e.section)!;
+    const y0 = e.section * ROWS;
+    if (e.type === 'fall' || e.type === 'melt' || e.type === 'fail') this.controls.cancel();
+    if (e.type === 'full') {
+      const h = s.hoppers[e.hopper];
+      this.audio.full(h.takes === 'coal');
+      for (let i = 0; i < 14; i++) this.fx.ember(h.cx + Math.random() * 40 - 20, y0 + h.line + Math.random() * 6);
+    }
+    if (e.type === 'fail' && s.reason === 'pick') {
+      this.hud.snap();
+      this.audio.snap();
+    }
     if (e.type === 'done') {
       this.leaving = e.first ? { section: e.section, t: 0, sent: false } : null;
+      if (e.first) {
+        this.audio.ingot();
+        const { left, top } = this.view;
+        this.hud.gain(s.gains().map(({ of, n }) => ({ icon: `ingot_${INGOT[of]}`, n })), (112 - left) / W, (y0 + 232 - top) / W);
+      }
       this.save(true);
     }
   }

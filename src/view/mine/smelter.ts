@@ -1,4 +1,4 @@
-import { FURNACE_TOP, HOPPER_TOP, MELT, ROWS, SHAFT, SPOILED, type MineSection } from '../../core/mine';
+import { FURNACE_TOP, HOPPER_TOP, MELT, ROWS, SHAFT, CLEAN, SPOILED, type MineSection } from '../../core/mine';
 import { STEPS_PER_SECOND } from '../../core/sand';
 import type { Fx } from './fx';
 import { CABIN, type Lift } from './lift';
@@ -127,7 +127,7 @@ export class Smelter {
   private furnace(s: MineSection, time: number): void {
     const f = this.fire;
     const pulse = 1 + 0.07 * Math.sin(time * 7.3) + 0.05 * Math.sin(time * 12.9);
-    this.front.push({ name: 'furnace', x: 3, y: 236.5, w: 164, h: 33.2, relief: 0.6, tint: [1.6, 1.45, 1.38, 1], gloss: 0.2, glow: f * f * 2.6 * pulse });
+    this.front.push({ name: 'furnace', x: 3, y: 236.5, w: 164, h: 33.2, relief: 0.6, tint: [1.6, 1.45, 1.38, 1], gloss: 0.2, glow: f * f * 2.6 * pulse - 0.96 * (1 - ease((f - 0.1) / 0.2)) });
     for (const x of [40, 85, 130]) this.lamps.push({ x, y: 254, z: 7, radius: 24 + 22 * f, face: 1, color: [FIRE[0] * f * f * pulse, FIRE[1] * f * f * pulse * 0.85, FIRE[2] * f * f * 0.7] });
     for (const h of s.hoppers) {
       const name = h.takes === 'coal' ? 'firebox' : 'hopper';
@@ -137,10 +137,14 @@ export class Smelter {
       // Латунные риски на обеих щеках показывают, докуда засыпать.
       const y = h.line - 0.7;
       const half = 17.2;
-      // Полный бункер — риски горят, брак — краснеют.
-      const spoiled = s.reason === 'spoiled' && (s.phase === 'fail' || s.phase === 'fall') && h.bad > h.need * SPOILED;
-      const shine: Thing['tint'] = spoiled ? [2.2, 0.35, 0.2, 1] : h.full ? [1.5, 1.35, 1, 1] : [0.62, 0.58, 0.5, 1];
-      const glow = spoiled || h.full ? 1 : 0;
+      // Полный бункер — риски горят. Чужие куски — тускло краснеют, а виновник обвала мигает.
+      const lost = s.phase === 'fail' || s.phase === 'fall';
+      const guilty = lost && (s.reason === 'spoiled' ? h.bad > h.need * SPOILED : s.reason === 'short' && !h.full);
+      const dirty = !lost && h.bad > h.need * CLEAN;
+      const blink = guilty ? 0.55 + 0.45 * Math.sin(time * 17) : 1;
+      const shine: Thing['tint'] = guilty ? [2.4 * blink, 0.3, 0.16, 1] : dirty ? [1.5, 0.5, 0.25, 1] : h.full ? [1.5, 1.35, 1, 1] : [0.62, 0.58, 0.5, 1];
+      const glow = guilty ? blink * 1.6 : h.full || dirty ? 1 : 0;
+      if (guilty) this.lamps.unshift({ x: h.cx, y: HOPPER_TOP + 14, z: 12, radius: 46, face: 1, color: [4.2 * blink, 0.32 * blink, 0.14 * blink] });
       this.front.push({ name: 'mark', x: h.cx - half - 5.4, y, w: 6, h: 1.8, tint: shine, gloss: 1.2, glow });
       this.front.push({ name: 'mark', x: h.cx + half - 0.6, y, w: 6, h: 1.8, part: [1, 0, -1, 1], tint: shine, gloss: 1.2, glow });
       // Значок материала на бляхе у дна.

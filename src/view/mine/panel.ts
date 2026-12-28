@@ -68,6 +68,30 @@ export class Panel {
     return [image];
   }
 
+  /** Кирка сломалась: трубка дёргается и краснеет. */
+  snap(): void {
+    this.pick.animate([0, -1.4, 1.2, -0.9, 0.6, 0].map((x) => ({ transform: `translateX(${x}cqw) rotate(${x}deg)` })), { duration: 520 });
+  }
+
+  /** Награда взлетает над слитком. x и y — доли ширины экрана. */
+  gain(items: readonly { icon: string; n: number }[], x: number, y: number): void {
+    const box = document.createElement('div');
+    box.className = 'gain';
+    box.style.left = `${x * 100}cqw`;
+    box.style.top = `${y * 100}cqw`;
+    for (const { icon, n } of items) {
+      const span = document.createElement('span');
+      span.textContent = `+${n}`;
+      const image = this.art.image(icon)?.cloneNode() as HTMLImageElement | undefined;
+      if (image) image.className = 'icon';
+      const row = document.createElement('div');
+      row.append(...(image ? [image] : []), span);
+      box.append(row);
+    }
+    document.getElementById('mine-hud')!.append(box);
+    box.addEventListener('animationend', () => box.remove());
+  }
+
   /** metres — глубина, pick — сколько прочности осталось от 0 до 1, up — камера на поверхности. */
   update(metres: number, pick: number, up: boolean): void {
     const depth = `${Math.round(metres)} м`;

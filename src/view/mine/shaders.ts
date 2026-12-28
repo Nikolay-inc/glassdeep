@@ -299,7 +299,7 @@ export const THING = `${HEAD}${SPACE}${LIT}${GLOWING}
 varying vec2 uv;varying vec2 p;
 uniform sampler2D tex;uniform sampler2D texN;
 uniform vec4 tint;
-/** x — рельеф, y — блеск, z — 1 за породой, 2 вмурован в неё, w — сколько своего света у ярких мест. */
+/** x — рельеф, y — блеск, z — 1 за породой, 2 вмурован в неё, w — сколько своего света у ярких мест; меньше нуля — огонь погас. */
 uniform vec4 look;
 uniform float flip;
 uniform float heat;
@@ -310,7 +310,7 @@ void main(){
   if(self>1.5){float o=c.r*tint.a;gl_FragColor=vec4(sqrt(clamp(tint.rgb*(.75+.5*uv.y),0.,1.))*o,o);return;}
   if(self>.5){gl_FragColor=vec4(sqrt(clamp(c.rgb*c.rgb*tint.rgb,0.,1.)),1.)*c.a;return;}
   vec3 a=c.rgb/c.a;float hot=smoothstep(.10,.42,a.r-a.b)*smoothstep(.45,.85,a.r);
-  a*=a*tint.rgb;
+  a*=a*tint.rgb;if(look.w<0.)a*=1.+hot*look.w;
   vec4 m=texture2D(texN,uv);vec2 t=(m.rg*2.-1.)*look.x;t.x*=flip;
   vec3 n=normalize(vec3(t,.9));
   Lit l=litAt(gl_FragCoord.xy/Z);
@@ -323,7 +323,7 @@ void main(){
   }
   else if(look.z>.5){vec2 q=p+bend(p);float r=fieldAt(q).r;cover=1.-smoothstep(.42,.5,r);ao=mix(.75,.2,smoothstep(.2,.85,wideAt(p).r));e*=.25+l.wall*1.3;}
   vec3 col=shade(a,n,l,e,ao,look.y*(.3+m.b),18.);
-  col+=a*hot*look.w*(.85+.25*sin(time*9.+p.x*.9)*sin(time*6.3+p.x*.31));
+  col+=a*hot*max(0.,look.w)*(.85+.25*sin(time*9.+p.x*.9)*sin(time*6.3+p.x*.31));
   if(heat>0.)col=mix(col,ember(heat*(.8+.35*m.b)+.06*sin(time*4.+p.x)),smoothstep(0.,.45,heat));
   float o=c.a*tint.a*cover;
   gl_FragColor=vec4(sqrt(clamp(col,0.,1.))*o,o);

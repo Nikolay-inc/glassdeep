@@ -13,9 +13,11 @@ interface Bit {
   spin: number;
   seed: number;
   tone: readonly [number, number, number];
+  /** Плотность клуба. */
+  thick: number;
 }
 
-const MAX = 520;
+const MAX = 640;
 const MOTES = 260;
 /** Пылинки живут в полосе такой высоты, она повторяется по всей шахте. */
 const MOTE_BOX = 420;
@@ -32,7 +34,7 @@ export class Fx {
 
   private add(b: Partial<Bit> & Pick<Bit, 'kind' | 'x' | 'y' | 'life' | 'size'>): void {
     if (this.bits.length >= MAX) this.bits.splice(0, 20);
-    this.bits.push({ vx: 0, vy: 0, t: 0, spin: 0, seed: Math.random() * 100, tone: SANDY, ...b });
+    this.bits.push({ vx: 0, vy: 0, t: 0, spin: 0, seed: Math.random() * 100, tone: SANDY, thick: 1, ...b });
   }
 
   /** Удар кирки: n — сколько клеток выбито. */
@@ -47,6 +49,25 @@ export class Fx {
 
   puff(x: number, y: number, size: number, up: number): void {
     this.add({ kind: 'puff', x, y, vx: Math.random() * 6 - 3, vy: -up * (2 + Math.random() * 4), size, life: 1.4 + Math.random() * 1.6 });
+  }
+
+  /** Обвал: вдоль фронта сыплются камни и клубится пыль. */
+  fall(y: number): void {
+    for (let i = 0; i < 5; i++) {
+      const x = 3 + Math.random() * 164;
+      this.add({ kind: 'stone', x, y: y - 3 - Math.random() * 8, vx: Math.random() * 16 - 8, vy: 20 + Math.random() * 50, size: 1 + Math.random() ** 2 * 4.5, life: 0.5 + Math.random() * 0.7, spin: Math.random() * 14 - 7 });
+      if (i < 4) this.add({ kind: 'puff', x: Math.random() * 176, y: y + Math.random() * 10 - 6, vx: Math.random() * 20 - 10, vy: 6 - Math.random() * 16, size: 7 + Math.random() * 9, life: 1.1 + Math.random() * 1.3, thick: 2.6 });
+    }
+  }
+
+  /** Кирка высекает искры из валуна. */
+  strike(x: number, y: number): void {
+    for (let i = 0; i < 3; i++) this.spark(x + Math.random() * 3 - 1.5, y + Math.random() * 3 - 1.5, 34);
+  }
+
+  /** Брак в бункере дымит. */
+  fume(x: number, y: number): void {
+    this.add({ kind: 'puff', x, y, vx: Math.random() * 6 - 3, vy: -14 - Math.random() * 8, size: 4, life: 1.3 + Math.random(), tone: SOOT });
   }
 
   /** Дым из трубы: растёт, светлеет и уходит вправо по ветру. */
@@ -109,7 +130,7 @@ export class Fx {
   dots(each: (x: number, y: number, rx: number, ry: number, angle: number, r: number, g: number, b: number, a: number, soft: number) => void): void {
     for (const b of this.bits) {
       const k = 1 - b.t / b.life;
-      if (b.kind === 'puff') each(b.x, b.y, b.size, b.size, 0, ...b.tone, Math.min(1, b.t * 8) * k * k * (b.tone === SOOT ? 0.95 : 0.2), -1 - (b.seed % 50));
+      if (b.kind === 'puff') each(b.x, b.y, b.size, b.size, 0, ...b.tone, Math.min(1, b.t * 8) * k * k * (b.tone === SOOT ? 0.95 : 0.2 * b.thick), -1 - (b.seed % 50));
       else if (b.kind === 'spark') {
         const v = Math.hypot(b.vx, b.vy);
         each(b.x, b.y, b.size * (1 + v * 0.05), b.size, Math.atan2(b.vy, b.vx), b.tone[0] * k * 2, b.tone[1] * k * k * 2, b.tone[2] * k * k, 0, 0.6);
