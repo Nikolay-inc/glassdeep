@@ -1,0 +1,240 @@
+import Phaser from 'phaser';
+import { STEPS_PER_SECOND, W, WALL } from '../core/sand';
+import { LAB_PLAN, MineSection, SHAFT, ROWS, type Point } from '../core/mine';
+import type { Art } from './art';
+import { Fx } from './mine/fx';
+import { MineRenderer, QUALITY, type Frame } from './mine/renderer';
+import { Smelter, drawn } from './mine/smelter';
+
+const MAX_STEPS = 8;
+const CELL = 6;
+/** Где на стенде проходит граница глины и бурого камня. */
+const BORDER = { clay: 900, both: 104, rock: -200 } as const;
+
+/** Стенд ?lab=1: один участок без города и панели, переключатели картинки. */
+export class LabScene extends Phaser.Scene {
+  section = new MineSection(LAB_PLAN);
+  mine!: MineRenderer;
+  readonly fx = new Fx();
+  readonly smelter = new Smelter();
+  border: number = BORDER.both;
+  /** Время кадра и доля подготовки картинки, мс. */
+  readonly times = { frame: 0, sim: 0, draw: 0 };
+  /** Для замеров: ждать, пока видеокарта закончит кадр. */
+  sync = false;
+
+  private last = 0;
+  private debt = 0;
+  private finger: { x: number; y: number } | null = null;
+  private lamp = { x: 88, y: 92, power: 0.3, dx: 0, dy: 1, focus: 0 };
+  private shake = 0;
+  private show: { path: Point[]; at: number } | null = null;
+  private counters = { since: 0, frames: 0, sim: 0, draw: 0, worst: 0 };
+
+  constructor(private readonly art: Art, private readonly perf: boolean) {
+    super('lab');
+  }
+
+  create(): void {
+    const renderer = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+    const init = (): void => {
+      const hidden: number[] = this.section.hoppers.flatMap((h) => h.walls);
+      for (let y = 0; y < ROWS; y++) for (let x = SHAFT; x < W; x++) if (this.section.grid.g[y * W + x] === WALL) hidden.push(y * W + x);
+      const quality = this.mine?.quality;
+      this.mine = new MineRenderer(renderer.gl, this.art, hidden);
+      if (quality) this.mine.quality = quality;
+      for (const { name, image } of drawn(this.art.image('beam'))) this.mine.assets.add(name, image, 1, 1);
+    };
+    init();
+    renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, init);
+    this.fx.solid = (x, y) => {
+      const c = this.section.grid.g[Math.floor(y) * W + Math.floor(x)];
+      return x < 1 || x > W - 1 || y < 0 || y > ROWS - 4 || (c > 0 && c <= WALL);
+    };
+    const ext = this.add.extern() as Phaser.GameObjects.Extern & { render: () => void };
+    ext.render = () => this.paint();
+    this.touch();
+    this.panel();
+    this.last = performance.now();
+  }
+
+  /** Верхняя строка экрана: участок стоит по центру, лишнее место — порода. */
+  private get top(): number {
+    return (ROWS - this.scale.height / CELL) * 0.62;
+  }
+
+  private touch(): void {
+    const canvas = this.game.canvas;
+    const at = (e: PointerEvent): { x: number; y: number } => {
+      const r = canvas.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / r.width) * W, y: this.top + ((e.clientY - r.top) / r.height) * (this.scale.height / CELL) };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      this.show = null;
+      this.finger = at(e);
+      this.dig(this.finger, this.finger);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.finger) return;
+      const p = at(e);
+      this.dig(this.finger, p);
+      this.finger = p;
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, () => (this.finger = null));
+  }
+
+  private dig(a: { x: number; y: number }, b: { x: number; y: number }): void {
+    const n = this.section.dig(a.x, a.y, b.x, b.y);
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const d = Math.hypot(dx, dy);
+    if (d > 0.4) {
+      this.lamp.dx += (dx / d - this.lamp.dx) * 0.25;
+      this.lamp.dy += (dy / d - this.lamp.dy) * 0.25;
+    }
+    if (n > 0) {
+      this.fx.dig(b.x, b.y, n);
+      this.shake = Math.min(1, this.shake + n * 0.006);
+    }
+  }
+
+  restart(): void {
+    this.section = new MineSection(LAB_PLAN);
+    this.show = null;
+  }
+
+  /** Прокопать участок по решению: удобно смотреть и снимать, не водя пальцем. */
+  demo(): void {
+    this.restart();
+    this.show = { path: LAB_PLAN.solution.flatMap((line) => [...line]), at: 0 };
+  }
+
+  private playDemo(dt: number): void {
+    const s = this.show;
+    if (!s) return;
+    const lines = LAB_PLAN.solution;
+    let left = dt * 62;
+    while (left > 0) {
+      const i = Math.floor(s.at);
+      const a = s.path[i];
+      const b = s.path[i + 1];
+      if (!b) {
+        this.show = null;
+        this.finger = null;
+        return;
+      }
+      const jump = lines.some((l) => l[0] === b);
+      const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const step = jump ? 1 : Math.min(left / span, 1 - (s.at - i));
+      const [p, q] = [s.at - i, s.at - i + step];
+      const from = { x: a[0] + (b[0] - a[0]) * p, y: a[1] + (b[1] - a[1]) * p };
+      const to = { x: a[0] + (b[0] - a[0]) * q, y: a[1] + (b[1] - a[1]) * q };
+      if (!jump) this.dig(from, to);
+      this.finger = to;
+      s.at = q >= 1 - 1e-9 ? i + 1 : s.at + step;
+      left -= jump ? 0 : Math.max(0.05, step * span);
+    }
+  }
+
+  update(): void {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.counters.worst = Math.max(this.counters.worst, now - this.last);
+    this.last = now;
+    this.playDemo(dt);
+    const t0 = performance.now();
+    this.debt = Math.min(this.debt + dt * STEPS_PER_SECOND, MAX_STEPS);
+    for (; this.debt >= 1; this.debt--) this.section.tick();
+    this.counters.sim += performance.now() - t0;
+
+    const l = this.lamp;
+    if (this.finger) {
+      l.x += (this.finger.x - l.x) * Math.min(1, dt * 16);
+      l.y += (this.finger.y - l.y) * Math.min(1, dt * 16);
+    }
+    l.power += ((this.finger ? 1 : 0.28) - l.power) * Math.min(1, dt * (this.finger ? 9 : 1.6));
+    l.focus += ((this.finger ? 1 : 0) - l.focus) * Math.min(1, dt * 4);
+    this.shake *= Math.exp(-dt * 7);
+    this.fx.step(dt, now / 1000);
+    this.smelter.update(this.section, now / 1000, dt, this.fx);
+    this.measure(now);
+  }
+
+  private paint(): void {
+    const t0 = performance.now();
+    const time = t0 / 1000;
+    const { smelter, lamp: l } = this;
+    const k = l.power * (1 + 0.04 * Math.sin(time * 11) + 0.03 * Math.sin(time * 17.3));
+    const f: Frame = {
+      time,
+      section: this.section,
+      lamps: [{ x: l.x, y: l.y, z: 8, radius: 58, face: 1, color: [3.1 * k, 2.05 * k, 1.02 * k] }, ...smelter.lamps],
+      beam: [l.dx, l.dy, l.focus],
+      back: smelter.back,
+      front: [...smelter.front, ...this.boulders()],
+      metal: smelter.metal,
+      heat: smelter.heat,
+      shimmer: [232, 34, 0.35 + smelter.fire * 1.4],
+      border: this.border,
+      shake: [Math.sin(time * 61) * this.shake * 0.5, Math.cos(time * 53) * this.shake * 0.5],
+      fx: this.fx,
+    };
+    this.mine.draw({ left: 0, top: this.top, cellsPerPixel: 1 / CELL, width: this.scale.width, height: this.scale.height }, f);
+    if (this.sync) this.mine.wait();
+    this.counters.draw += performance.now() - t0;
+  }
+
+  private boulders(): Frame['front'] {
+    return LAB_PLAN.boulders.flatMap((b, i) => [
+      { name: 'shadow', x: b.cx - b.rx * 1.42, y: b.cy - b.ry * 1.42, w: b.rx * 2.84, h: b.ry * 2.94 },
+      { name: `boulder_${i * 2 + 3}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.75, gloss: 0.25, tint: [1.75, 1.6, 1.45, 1] },
+    ]);
+  }
+
+  private measure(now: number): void {
+    const c = this.counters;
+    c.frames++;
+    if (now - c.since < 1000) return;
+    const span = now - c.since;
+    if (span < 2000) Object.assign(this.times, { frame: span / c.frames, sim: c.sim / c.frames, draw: c.draw / c.frames });
+    const box = document.getElementById('perf')!;
+    if (this.perf && span < 2000) {
+      box.hidden = false;
+      box.textContent = [
+        `${((c.frames * 1000) / span).toFixed(0)} кадр/с, худший кадр ${c.worst.toFixed(1)} мс`,
+        `симуляция ${this.times.sim.toFixed(2)} мс, картинка ${this.times.draw.toFixed(2)} мс`,
+        `кусков ${this.mine.pieceCount}, клеток в движении ${this.section.grid.moved}`,
+      ].join('\n');
+    }
+    this.counters = { since: now, frames: 0, sim: 0, draw: 0, worst: 0 };
+  }
+
+  private panel(): void {
+    const box = document.createElement('div');
+    box.id = 'lab';
+    document.getElementById('game')!.append(box);
+    const button = (label: () => string, click: () => void): void => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label();
+      b.addEventListener('click', () => {
+        click();
+        b.textContent = label();
+      });
+      box.append(b);
+    };
+    const levels = Object.keys(QUALITY) as (keyof typeof QUALITY)[];
+    const names = { high: 'высокое', medium: 'среднее', low: 'простое' };
+    let level = 0;
+    const rocks = ['both', 'clay', 'rock'] as const;
+    const rockNames = { both: 'стык', clay: 'глина', rock: 'бурая' };
+    let rock = 0;
+    button(() => `Свет: ${this.mine.lit ? 'есть' : 'нет'}`, () => (this.mine.lit = !this.mine.lit));
+    button(() => `Качество: ${names[levels[level]]}`, () => (this.mine.quality = { ...QUALITY[levels[(level = (level + 1) % 3)]] }));
+    button(() => `Материалы: ${this.mine.materials ? 'есть' : 'нет'}`, () => (this.mine.materials = !this.mine.materials));
+    button(() => `Порода: ${rockNames[rocks[rock]]}`, () => (this.border = BORDER[rocks[(rock = (rock + 1) % 3)]]));
+    button(() => 'Плавка', () => this.section.fillAndMelt());
+    button(() => 'Показ', () => this.demo());
+    button(() => 'Заново', () => this.restart());
+  }
+}

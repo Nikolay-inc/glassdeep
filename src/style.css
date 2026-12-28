@@ -186,3 +186,34 @@ body {
 #perf[hidden] {
   display: none;
 }
+
+/* Стенд ?lab=1: игровая панель скрыта, вместо неё переключатели картинки. */
+.lab #hud {
+  display: none;
+}
+
+#lab {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+}
+
+#lab button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #6b4a26;
+  border-radius: 8px;
+  background: #1c1613e6;
+  color: var(--cream);
+  font: 800 13px/1 Nunito, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+#lab button:active {
+  background: #3a2a1e;
+}

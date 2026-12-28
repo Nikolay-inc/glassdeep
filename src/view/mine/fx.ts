@@ -1,0 +1,118 @@
+/** Частицы: камешки с края хода, пыль от кирки, пылинки в луче, искры. Только картинка, на мир не влияет. */
+
+interface Bit {
+  kind: 'stone' | 'puff' | 'spark' | 'ember';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  /** Возраст и срок жизни, секунды. */
+  t: number;
+  life: number;
+  spin: number;
+  seed: number;
+  tone: readonly [number, number, number];
+}
+
+const MAX = 520;
+const MOTES = 90;
+const SANDY = [0.36, 0.26, 0.19] as const;
+const FIRE = [1, 0.62, 0.2] as const;
+
+export class Fx {
+  private bits: Bit[] = [];
+  private readonly motes = Array.from({ length: MOTES }, () => ({ x: Math.random() * 180, y: Math.random() * 272, vx: 0, vy: 0, s: Math.random(), p: Math.random() * 6.3 }));
+  /** Закрыта ли клетка: камешки отскакивают от породы. */
+  solid: (x: number, y: number) => boolean = () => false;
+  dust = true;
+
+  private add(b: Partial<Bit> & Pick<Bit, 'kind' | 'x' | 'y' | 'life' | 'size'>): void {
+    if (this.bits.length >= MAX) this.bits.splice(0, 20);
+    this.bits.push({ vx: 0, vy: 0, t: 0, spin: 0, seed: Math.random() * 100, tone: SANDY, ...b });
+  }
+
+  /** Удар кирки: n — сколько клеток выбито. */
+  dig(x: number, y: number, n: number): void {
+    const count = Math.min(7, 1 + n / 9);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.add({ kind: 'stone', x: x + Math.cos(a) * 4, y: y + Math.sin(a) * 4, vx: Math.cos(a) * 9 * Math.random(), vy: -8 * Math.random(), size: 0.7 + Math.random() ** 3 * 2.4, life: 0.9 + Math.random() * 1.4, spin: Math.random() * 14 - 7 });
+    }
+    if (Math.random() < 0.55) this.puff(x + Math.random() * 6 - 3, y + Math.random() * 4 - 1, 4 + Math.random() * 5, 0.5);
+  }
+
+  puff(x: number, y: number, size: number, up: number): void {
+    this.add({ kind: 'puff', x, y, vx: Math.random() * 6 - 3, vy: -up * (2 + Math.random() * 4), size, life: 1.4 + Math.random() * 1.6 });
+  }
+
+  spark(x: number, y: number, power: number): void {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+    const v = power * (0.4 + Math.random());
+    this.add({ kind: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: 0.25 + Math.random() * 0.3, life: 0.35 + Math.random() * 0.8, tone: FIRE });
+  }
+
+  ember(x: number, y: number): void {
+    this.add({ kind: 'ember', x, y, vx: Math.random() * 4 - 2, vy: -6 - Math.random() * 9, size: 0.22 + Math.random() * 0.25, life: 1.5 + Math.random() * 2, tone: FIRE });
+  }
+
+  step(dt: number, time: number): void {
+    for (const b of this.bits) {
+      b.t += dt;
+      if (b.kind === 'puff') {
+        b.vx *= 1 - 1.6 * dt;
+        b.vy *= 1 - 1.2 * dt;
+        b.size += dt * 4.5;
+      } else if (b.kind === 'ember') {
+        b.vx += Math.sin(time * 3 + b.seed) * 14 * dt;
+      } else {
+        b.vy += (b.kind === 'stone' ? 130 : 90) * dt;
+        const [nx, ny] = [b.x + b.vx * dt, b.y + b.vy * dt];
+        if (this.solid(nx, ny)) {
+          if (this.solid(b.x, ny)) b.vy *= -0.28;
+          else b.vx *= -0.4;
+          b.vx *= 0.75;
+          b.spin *= 0.6;
+          if (this.solid(b.x, b.y)) b.t = b.life;
+        }
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+    }
+    this.bits = this.bits.filter((b) => b.t < b.life);
+    for (const m of this.motes) {
+      m.vx += (Math.sin(time * 0.5 + m.p + m.y * 0.05) * 1.6 - m.vx) * dt;
+      m.vy += (Math.cos(time * 0.4 + m.p * 2 + m.x * 0.05) * 1.1 - 0.3 - m.vy) * dt;
+      m.x = (m.x + m.vx * dt + 180) % 180;
+      m.y = (m.y + m.vy * dt + 272) % 272;
+    }
+  }
+
+  stones(each: (x: number, y: number, size: number, angle: number, column: number, bright: number) => void): void {
+    for (const b of this.bits) {
+      if (b.kind !== 'stone') continue;
+      const fade = Math.min(1, (b.life - b.t) * 4);
+      each(b.x, b.y, b.size * fade, b.seed + b.spin * b.t, Math.floor(b.seed) % 6, 0.75);
+    }
+  }
+
+  /** soft < 0 — клуб пыли, иначе точка: чем больше число, тем резче спадает. */
+  dots(each: (x: number, y: number, rx: number, ry: number, angle: number, r: number, g: number, b: number, a: number, soft: number) => void): void {
+    for (const b of this.bits) {
+      const k = 1 - b.t / b.life;
+      if (b.kind === 'puff') each(b.x, b.y, b.size, b.size, 0, ...b.tone, Math.min(1, b.t * 8) * k * k * 0.2, -1 - (b.seed % 50));
+      else if (b.kind === 'spark') {
+        const v = Math.hypot(b.vx, b.vy);
+        each(b.x, b.y, b.size * (1 + v * 0.05), b.size, Math.atan2(b.vy, b.vx), b.tone[0] * k * 2, b.tone[1] * k * k * 2, b.tone[2] * k * k, 0, 0.6);
+      } else if (b.kind === 'ember') {
+        const f = k * (0.6 + 0.4 * Math.sin(b.t * 17 + b.seed));
+        each(b.x, b.y, b.size * 1.6, b.size * 1.6, 0, b.tone[0] * f, b.tone[1] * f * 0.8, b.tone[2] * f * 0.6, 0, 1.2);
+      }
+    }
+  }
+
+  /** Пылинки видны только на свету, поэтому их яркость считает тот, кто знает лампы. */
+  drift(each: (x: number, y: number, size: number, shine: number) => void): void {
+    if (this.dust) for (const m of this.motes) each(m.x, m.y, 0.16 + m.s * 0.24, 0.5 + 0.5 * Math.sin(m.p + performance.now() * 0.0011));
+  }
+}

@@ -21,7 +21,13 @@ export const STEPS_PER_SECOND = 240;
 
 const BW = 15;
 const BX = W / BW;
-const BY = H / 16;
+
+/** Размеры участка: высота (кратна 16), докуда копают и с какой строки всё сгорает в печи. */
+export interface GridSize {
+  h: number;
+  dig: number;
+  sink: number;
+}
 
 export const sandColor = (cell: number): number => (cell >> 4) - 1;
 
@@ -38,11 +44,16 @@ export class SandGrid {
   // Блоки 15×16, которые надо обойти на этом и на следующем шаге. Песчинка в покое
   // может сдвинуться, только если рядом освободилась клетка, поэтому обход одних
   // разбуженных блоков даёт тот же результат, что и обход всего поля.
-  private cur = new Uint8Array(BX * BY);
-  private next = new Uint8Array(BX * BY).fill(1);
+  private cur: Uint8Array;
+  private next: Uint8Array;
 
-  constructor(readonly g: Uint8Array) {
-    if (g.length !== W * H) throw new Error('Неверный размер поля');
+  constructor(
+    readonly g: Uint8Array,
+    readonly size: GridSize = { h: H, dig: DIG_BOTTOM, sink: SINK },
+  ) {
+    if (g.length !== W * size.h || size.h % 16) throw new Error('Неверный размер поля');
+    this.cur = new Uint8Array((BX * size.h) / 16);
+    this.next = new Uint8Array((BX * size.h) / 16).fill(1);
   }
 
   /** Поле поменяли снаружи: обойти его целиком. */
@@ -77,8 +88,9 @@ export class SandGrid {
     next.fill(0);
     const odd = this.step++ & 1;
     const st = Math.imul(this.step, 83492791);
+    const { h: rows, sink } = this.size;
     let m = 0;
-    for (let y = H - 2; y >= 0; y--) {
+    for (let y = rows - 2; y >= 0; y--) {
       const row = (y >> 4) * BX;
       const up = (y > 0 ? (y - 1) >> 4 : 0) * BX;
       const down = ((y + 1) >> 4) * BX;
@@ -91,7 +103,7 @@ export class SandGrid {
           const c = g[i];
           if (c < SAND) continue;
           let to = bx;
-          if (y >= SINK) {
+          if (y >= sink) {
             g[i] = EMPTY;
           } else if (!g[i + W]) {
             g[i + W] = c;
@@ -129,15 +141,16 @@ export class SandGrid {
   /** Копает линию круглой кистью, вынимает не больше left клеток, возвращает сколько вынул. */
   carve(x0: number, y0: number, x1: number, y1: number, left: number): number {
     const g = this.g;
+    const { dig } = this.size;
     let n = 0;
     this.lowest = -1;
-    if (left <= 0 || Math.max(y0, y1) < -BRUSH || Math.min(y0, y1) > DIG_BOTTOM + BRUSH) return 0;
+    if (left <= 0 || Math.max(y0, y1) < -BRUSH || Math.min(y0, y1) > dig + BRUSH) return 0;
     // Math.hypot в разных браузерах округляет по-разному, Math.sqrt — одинаково.
     const len = Math.max(1, Math.ceil(Math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2)));
     for (let i = 0; i <= len; i++) {
       const cx = x0 + ((x1 - x0) * i) / len;
       const cy = y0 + ((y1 - y0) * i) / len;
-      for (let y = Math.max(0, Math.trunc(cy - BRUSH)); y <= Math.min(DIG_BOTTOM - 1, cy + BRUSH); y++) {
+      for (let y = Math.max(0, Math.trunc(cy - BRUSH)); y <= Math.min(dig - 1, cy + BRUSH); y++) {
         for (let x = Math.max(0, Math.trunc(cx - BRUSH)); x <= Math.min(W - 1, cx + BRUSH); x++) {
           if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 >= BRUSH * BRUSH || g[y * W + x] !== DIRT) continue;
           if (n >= left) return n;

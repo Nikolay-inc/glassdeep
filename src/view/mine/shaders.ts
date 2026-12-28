@@ -1,0 +1,364 @@
+/**
+ * Шейдеры шахты. Координаты — клетки мира, y вниз. Цвет считаем в линейном свете (текстура в квадрате), на экран — корень.
+ * V — окно камеры: левый верхний угол и размер в клетках. N — размер поля в клетках, T — строка мира, с которой оно начинается.
+ */
+
+const HEAD = `
+precision highp float;
+uniform vec4 V;
+uniform vec2 Z;
+uniform vec2 N;
+uniform float T;
+uniform float time;
+`;
+
+const SPACE = `
+uniform sampler2D field;
+uniform sampler2D wide;
+uniform sampler2D wallN;
+vec4 fieldAt(vec2 p){return texture2D(field,vec2(p.x,p.y-T)/N);}
+vec4 wideAt(vec2 p){return texture2D(wide,vec2(p.x,p.y-T)/N);}
+/** Общий для породы и материалов изгиб края: крупные сколы. */
+vec2 bend(vec2 p){return (texture2D(wallN,p/19.).rg-.5)*3.4+(texture2D(wallN,p/61.+.37).rg-.5)*2.6;}
+`;
+
+const LIT = `
+uniform sampler2D light;
+uniform sampler2D aim;
+uniform vec3 ambient;
+uniform float normals;
+struct Lit{vec3 e;vec3 d;float wall;};
+Lit litAt(vec2 uv){
+  vec4 a=texture2D(light,uv);vec2 d=texture2D(aim,uv).rg*2.-1.;
+  Lit l;l.e=a.rgb*a.rgb*4.;l.wall=a.a;l.d=vec3(d,sqrt(max(.12,1.-dot(d,d))));return l;
+}
+/** Рассеянный свет и блик. */
+vec3 shade(vec3 c,vec3 n,Lit l,vec3 e,float ao,float gloss,float power){
+  vec3 d=normalize(l.d);
+  float k=mix(.85,max(0.,dot(n,d)*1.12-.02),normals);
+  float s=pow(max(0.,dot(n,normalize(d+vec3(0.,0.,1.)))),power)*gloss*normals;
+  // Свет в лоб даёт не блик, а ровную засветку: гасим, иначе плоские стенки мутнеют.
+  s*=smoothstep(.12,.62,length(l.d.xy));
+  // Рассеянный свет шахты идёт сверху, поэтому и в темноте видны формы.
+  vec3 amb=ambient*(.72+.5*max(0.,dot(n,vec3(-.25,-.62,.74))));
+  return c*(amb*ao+e*k*1.55*mix(ao,1.,.55))+e*s*mix(ao,1.,.3);
+}
+`;
+
+/** Клетки → сглаженное поле: R порода, G гранит и бетон, B материал. Две точки на клетку. */
+export const FIELD = `
+precision highp float;
+uniform sampler2D cells;
+uniform vec2 N;
+void main(){
+  vec2 p=gl_FragCoord.xy*.5;vec4 s=vec4(0.);float w=0.;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+    vec2 q=floor(p)+vec2(float(x),float(y))+.5;vec2 d=max(vec2(0.),1.6-abs(q-p));float k=d.x*d.y;
+    float v=texture2D(cells,q/N).r*255.;
+    s+=k*vec4(step(.5,v)*step(v,3.5),step(.5,v)*step(v,1.5),step(31.5,v),1.);w+=k;
+  }
+  gl_FragColor=s/w;
+}`;
+
+/** Широкое размытие поля: по нему темнеют углы и глубина. */
+export const WIDE = `
+precision highp float;
+uniform sampler2D src;
+uniform vec2 size;
+uniform vec2 dir;
+void main(){
+  vec2 uv=gl_FragCoord.xy/size;vec4 s=vec4(0.);float w=0.;
+  for(int i=-4;i<=4;i++){float k=exp(-float(i*i)/8.);s+=k*texture2D(src,uv+dir*float(i));w+=k;}
+  gl_FragColor=s/w;
+}`;
+
+export const LIGHTS = 12;
+
+/** Свет в малом разрешении. part 0 — цвет и доля для задней стены, part 1 — направление. */
+export const LIGHT = `${HEAD}${SPACE}
+uniform vec4 lamp[${LIGHTS}];
+uniform vec4 tone[${LIGHTS}];
+uniform vec3 beam;
+uniform float part;
+uniform float count;
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){
+  vec2 uv=gl_FragCoord.xy/Z;vec2 p=V.xy+vec2(uv.x,1.-uv.y)*V.zw;
+  vec3 e=vec3(0.);vec3 b=vec3(0.);vec2 d=vec2(0.);float sum=0.;
+  for(int i=0;i<${LIGHTS};i++){
+    if(float(i)>=count)break;
+    vec4 l=lamp[i];vec4 c=tone[i];vec2 to=l.xy-p;float r=length(to)/l.w;
+    if(r>=1.)continue;
+    float f=(1.-r*r);f=f*f/(1.+7.*r*r);
+    // Фонарь светит вперёд, по ходу кирки, но и вокруг оставляет ореол.
+    if(i==0){vec2 a=normalize(-to+1e-3);float cone=smoothstep(-.35,.95,dot(a,beam.xy));f*=mix(1.,.45+1.15*cone,beam.z*smoothstep(.06,.3,r));}
+    // Тень на задней стене: луч к ней проходит плоскость разреза ближе к лампе.
+    vec2 q=l.xy-to*l.z/(l.z+13.);
+    float open=1.-smoothstep(.38,.72,fieldAt(q).r);
+    open*=1.-.85*smoothstep(.62,.98,wideAt(mix(l.xy,p,.6)).r);
+    vec3 g=c.rgb*f;
+    // Лампы внутри пещеры на лицевую сторону породы почти не попадают.
+    float face=mix(1.,mix(.28,1.,1.-smoothstep(.2,.7,wideAt(p).r)),c.a);
+    e+=g*face;b+=g*open;
+    float k=dot(g,vec3(.35,.5,.15));d+=normalize(vec3(to,l.z)).xy*k;sum+=k;
+  }
+  float n=(hash(gl_FragCoord.xy)-.5)/255.;
+  if(part<.5)gl_FragColor=vec4(sqrt(min(e*.25,1.))+n,clamp(dot(b,vec3(1.))/max(1e-3,dot(e,vec3(1.)))*.5,0.,1.));
+  else gl_FragColor=vec4(d/max(sum,1e-4)*.5+.5+n,0.,1.);
+}`;
+
+/** Порода, рваный край, боковые стенки хода и задняя стена. */
+export const TERRAIN = `${HEAD}${SPACE}${LIT}
+uniform sampler2D rockA;uniform sampler2D rockAN;
+uniform sampler2D rockB;uniform sampler2D rockBN;
+uniform sampler2D wall;
+uniform vec2 sizeA;uniform vec2 sizeB;uniform vec2 sizeW;
+uniform float border;
+vec3 sq(vec3 c){return c*c;}
+void main(){
+  vec2 uv=gl_FragCoord.xy/Z;vec2 p=V.xy+vec2(uv.x,1.-uv.y)*V.zw;
+  vec4 big=texture2D(wallN,p/vec2(310.,270.));
+  vec4 big2=texture2D(wallN,p.yx/vec2(170.,210.)+.4);
+  vec4 na=texture2D(rockAN,p/sizeA),nb=texture2D(rockBN,p/sizeB);
+  // Породы переходят друг в друга языками: где выше рельеф, та и сверху.
+  float z=clamp((p.y-border)/34.+.5+(big.b-.5)*1.5+(nb.b-na.b)*.55,0.,1.);z=smoothstep(.36,.64,z);
+  vec4 nr=mix(na,nb,z);
+  vec2 w=bend(p);
+  vec4 f=fieldAt(p+w);
+  float edge=4.*f.r*(1.-f.r);
+  float chip=mix(texture2D(rockAN,p/sizeA,2.6).b,texture2D(rockBN,p/sizeB,2.6).b,z);
+  float s=f.r+(chip-.5)*.75*edge+(nr.b-.5)*.14*edge;
+  Lit l=litAt(uv);
+  vec3 rock=sq(mix(texture2D(rockA,p/sizeA).rgb,texture2D(rockB,p/sizeB).rgb,z));
+  // Крупные пятна сбивают повтор текстуры.
+  float patches=.62+.42*big.b+.36*big2.b;
+  rock*=patches*mix(vec3(1.05,.98,.92),vec3(.95,1.,1.04),big2.b);
+  vec2 g=vec2(fieldAt(p+w+vec2(.8,0.)).r-fieldAt(p+w-vec2(.8,0.)).r,fieldAt(p+w+vec2(0.,.8)).r-fieldAt(p+w-vec2(0.,.8)).r);
+  vec3 col;
+  if(s>.5){
+    vec2 t=(nr.rg*2.-1.)*.85;
+    float rim=smoothstep(.98,.55,s);
+    vec3 n=normalize(vec3(t-g*rim*1.7,.95));
+    float fresh=smoothstep(.86,.54,s)*(.35+.9*nr.b);
+    rock=mix(rock,rock*1.55+vec3(.035,.028,.022),fresh*.75);
+    col=shade(rock,n,l,l.e,1.-.25*(1.-nr.b),.05+.10*nr.b*nr.b+.10*z,14.);
+  }else{
+    // Смотрим вглубь хода: камера в центре экрана, поэтому на краях видны боковые стенки.
+    vec2 c=V.xy+V.zw*vec2(.5,.42);vec2 deep=(c-p)/vec2(90.,120.)*vec2(5.2,5.)+vec2(0.,-2.2);
+    float hit=0.;vec2 q=p;
+    for(int i=1;i<=6;i++){
+      float k=float(i)/6.;vec2 o=p+w+deep*k;float v=fieldAt(o).r;v+=(chip-.5)*.7*4.*v*(1.-v);
+      if(v>.5){hit=k-.08;q=o;break;}
+    }
+    float near=wideAt(p).r;
+    if(hit>0.){
+      vec2 g2=vec2(fieldAt(q+vec2(1.,0.)).r-fieldAt(q-vec2(1.,0.)).r,fieldAt(q+vec2(0.,1.)).r-fieldAt(q-vec2(0.,1.)).r);
+      vec3 n=normalize(vec3(-normalize(g2+1e-4)+(nr.rg*2.-1.)*.9,.42));
+      vec3 side=sq(texture2D(rockB,(p*vec2(.8,1.)+deep*hit*3.)/sizeB+.21).rgb);side=mix(mix(side,rock,.55),side,z)*mix(1.25,.5,hit);
+      col=shade(side,n,l,l.e*mix(.95,.3+l.wall,hit),mix(.95,.42,hit),.10,12.);
+    }else{
+      vec2 b=p+deep*1.5;vec4 nw=texture2D(wallN,b/sizeW);
+      vec3 back=sq(texture2D(wall,b/sizeW).rgb)*mix(vec3(.62,.50,.42),vec3(.52,.50,.50),z)*(.7+.6*big2.b);
+      vec3 n=normalize(vec3((nw.rg*2.-1.)*1.05,.9));
+      float ao=mix(1.,.16,smoothstep(.12,.86,near+f.r*.35));
+      col=shade(back,n,l,l.e*l.wall*2.*mix(ao,1.,.35),ao*.62,.08,18.);
+    }
+    // Тень верхнего края внутрь хода.
+    float roof=fieldAt(p+w-vec2(.5,2.6)).r;
+    col*=1.-.55*smoothstep(.25,.95,roof)*(1.-hit*.5);
+  }
+  gl_FragColor=vec4(sqrt(clamp(col,0.,1.)),1.);
+}`;
+
+const QUAD = `
+attribute vec2 a;
+uniform vec4 V;
+varying vec2 p;
+void main(){p=a;vec2 c=(a-V.xy)/V.zw*2.-1.;gl_Position=vec4(c.x,-c.y,0.,1.);}`;
+export const BLOCK_VERTEX = QUAD;
+
+/** Россыпь одного материала. Рисуется только по блокам, где он есть. */
+export const PILE = `${HEAD}${SPACE}${LIT}
+varying vec2 p;
+uniform sampler2D cells;
+uniform sampler2D pile;uniform sampler2D pileN;
+uniform vec2 sizeP;
+uniform float id;
+uniform vec3 gloss;
+uniform vec4 heat;
+float cell(vec2 q){return texture2D(cells,(floor(vec2(q.x,q.y-T))+.5)/N).r*255.;}
+float hash(vec2 q){return fract(sin(dot(q,vec2(41.31,289.17)))*43758.5453);}
+void main(){
+  vec4 n4=texture2D(pileN,p/sizeP);
+  vec2 w=bend(p);
+  vec4 f=fieldAt(p+w*step(.02,fieldAt(p).r));
+  float m=f.b/max(.02,1.-f.r)+(n4.b-.5)*.5;
+  if(m<.5)discard;
+  vec2 j=(n4.rg-.5)*2.6;
+  float v=cell(p+j);if(v<31.5)v=cell(p+w);if(v<31.5)v=cell(p);
+  if(abs(floor(v/32.)-id)>.1)discard;
+  float s=mod(v,32.)/31.;
+  vec3 c=texture2D(pile,p/sizeP).rgb;c*=c*(.78+.42*s);
+  Lit l=litAt(gl_FragCoord.xy/Z);
+  float ao=(.55+.45*smoothstep(.95,.35,f.r))*(.45+.75*n4.b);
+  vec3 n=normalize(vec3((n4.rg*2.-1.)*1.05,.85));
+  vec3 col=shade(c,n,l,l.e,ao*1.7,gloss.x*(.4+n4.b),gloss.y);
+  // Искры на гранях: загораются и гаснут, когда свет проходит мимо.
+  vec2 g=floor(p*2.6);float h=hash(g);
+  float spark=step(1.-gloss.z,h)*pow(max(0.,dot(normalize(l.d),normalize(vec3(hash(g+7.)-.5,hash(g+3.)-.5,.55)))),30.)*smoothstep(.42,.08,length(fract(p*2.6)-.5));
+  col+=spark*(l.e*2.2+ambient*.6);
+  float hot=heat.x*smoothstep(heat.y,heat.z,p.y+(n4.b-.5)*9.);
+  col=mix(col,vec3(1.,.26,.04)*(.35+1.2*(1.-n4.b)),hot*(.55+.45*sin(time*5.+p.x*.7+p.y*.4)*.25));
+  gl_FragColor=vec4(sqrt(clamp(col,0.,1.)),smoothstep(.5,.62,m));
+}`;
+
+/** Куски: одна пачка четырёхугольников из общего листа. */
+export const PIECE_VERTEX = `
+attribute vec2 a;attribute vec2 uv0;attribute vec4 spin;
+uniform vec4 V;
+varying vec2 uv;varying vec4 k;varying float py;
+void main(){uv=uv0;k=spin;py=a.y;vec2 c=(a-V.xy)/V.zw*2.-1.;gl_Position=vec4(c.x,-c.y,0.,1.);}`;
+export const PIECE = `${HEAD}${LIT}
+varying vec2 uv;varying vec4 k;varying float py;
+uniform sampler2D sheet;uniform sampler2D sheetN;
+uniform float gloss;
+uniform vec4 heat;
+void main(){
+  vec4 c=texture2D(sheet,uv,-.4);float under=texture2D(sheet,uv,3.4).a;
+  float dark=smoothstep(.05,.75,under)*.62*k.w;
+  if(max(c.a,dark)<.03)discard;
+  vec3 a=c.rgb/max(c.a,.02);a*=a*k.z;
+  vec4 m=texture2D(sheetN,uv,.5);vec2 t=(m.rg*2.-1.)*1.05;
+  // Кусок повёрнут — поворачиваем и его рельеф.
+  vec3 n=normalize(vec3(t.x*k.x-t.y*k.y,t.x*k.y+t.y*k.x,.8));
+  Lit l=litAt(gl_FragCoord.xy/Z);
+  vec3 col=shade(a,n,l,l.e,1.6,gloss*(.35+m.b),22.);
+  col=mix(col,vec3(1.,.27,.04)*(.3+1.3*(1.-m.b)),heat.x*smoothstep(heat.y,heat.z,py)*.85);
+  gl_FragColor=vec4(sqrt(clamp(col,0.,1.))*c.a,c.a+(1.-c.a)*dark);
+}`;
+
+/** Цвет раскалённого металла: 0 — холодный, 1 — белый. */
+const EMBER = `
+vec3 ember(float t){
+  vec3 c=mix(vec3(.16,.012,.0),vec3(1.,.20,.015),smoothstep(.0,.4,t));
+  c=mix(c,vec3(1.,.62,.10),smoothstep(.35,.75,t));return mix(c,vec3(1.,.95,.66),smoothstep(.78,1.1,t));
+}`;
+
+/** Предмет: бункер, печь, лампа, вагонетка. Освещается тем же светом. */
+export const THING_VERTEX = `
+attribute vec2 a;
+uniform vec4 V;uniform vec4 box;uniform vec4 part;
+varying vec2 uv;varying vec2 p;
+void main(){p=box.xy+a*box.zw;uv=part.xy+a*part.zw;vec2 c=(p-V.xy)/V.zw*2.-1.;gl_Position=vec4(c.x,-c.y,0.,1.);}`;
+export const THING = `${HEAD}${SPACE}${LIT}${EMBER}
+varying vec2 uv;varying vec2 p;
+uniform sampler2D tex;uniform sampler2D texN;
+uniform vec4 tint;
+/** x — рельеф, y — блеск, z — за породой, w — сколько своего света у ярких мест. */
+uniform vec4 look;
+uniform float flip;
+uniform float heat;
+void main(){
+  vec4 c=texture2D(tex,uv);if(c.a<.01)discard;
+  vec3 a=c.rgb/c.a;float hot=smoothstep(.10,.42,a.r-a.b)*smoothstep(.45,.85,a.r);
+  a*=a*tint.rgb;
+  vec4 m=texture2D(texN,uv);vec2 t=(m.rg*2.-1.)*look.x;t.x*=flip;
+  vec3 n=normalize(vec3(t,.9));
+  Lit l=litAt(gl_FragCoord.xy/Z);
+  float cover=1.;float ao=1.15;vec3 e=l.e;
+  if(look.z>.5){vec2 q=p+bend(p);float r=fieldAt(q).r;cover=1.-smoothstep(.42,.5,r);ao=mix(.75,.2,smoothstep(.2,.85,wideAt(p).r));e*=.25+l.wall*1.3;}
+  vec3 col=shade(a,n,l,e,ao,look.y*(.3+m.b),18.);
+  col+=a*hot*look.w*(.85+.25*sin(time*9.+p.x*.9)*sin(time*6.3+p.x*.31));
+  if(heat>0.)col=mix(col,ember(heat*(.8+.35*m.b)+.06*sin(time*4.+p.x)),smoothstep(0.,.45,heat));
+  float o=c.a*tint.a*cover;
+  gl_FragColor=vec4(sqrt(clamp(col,0.,1.))*o,o);
+}`;
+
+/** Частицы и сияние. Цвет уже умножен на прозрачность, поэтому одна пачка умеет и дым, и искры. */
+export const FX_VERTEX = `
+attribute vec2 a;attribute vec3 uv0;attribute vec4 color;
+uniform vec4 V;
+varying vec3 uv;varying vec4 c;
+void main(){uv=uv0;c=color;vec2 q=(a-V.xy)/V.zw*2.-1.;gl_Position=vec4(q.x,-q.y,0.,1.);}`;
+export const FX = `${HEAD}${LIT}
+varying vec3 uv;varying vec4 c;
+uniform sampler2D wallN;
+void main(){
+  float r=length(uv.xy);if(r>1.)discard;
+  float a;vec3 col=c.rgb;
+  if(uv.z<0.){
+    // Клуб пыли: рыхлый край и свет фонаря внутри.
+    float n=texture2D(wallN,uv.xy*.09-vec2(uv.z*.37,time*.006)).b*.7+texture2D(wallN,uv.xy*.21+vec2(uv.z*.7,0.)).b*.5;
+    a=smoothstep(1.,.15,r)*smoothstep(.25,.95,n+.45*(1.-r));
+    Lit l=litAt(gl_FragCoord.xy/Z);col=sqrt(clamp(col*(ambient*1.6+l.e*.9),0.,1.));
+    gl_FragColor=vec4(col*a*c.a,a*c.a);
+  }else{
+    a=pow(1.-r,1.+uv.z);
+    gl_FragColor=vec4(col*a,c.a*a);
+  }
+}`;
+
+/** Расплав: струя, лужа в форме, стекающий жёлоб. Текучая рябь, ярче к середине. */
+export const METAL = `${HEAD}${EMBER}
+varying vec2 uv;varying vec2 p;
+uniform sampler2D wallN;
+uniform vec4 flow;
+uniform vec4 box;
+void main(){
+  vec2 q=vec2(p.x*.045,p.y*.03);
+  float n=texture2D(wallN,q*vec2(1.,flow.x)-vec2(0.,time*flow.y)).b*.6+texture2D(wallN,q*vec2(2.3,flow.x*2.)-vec2(.3,time*flow.y*1.7)).b*.4;
+  float x=abs(uv.x*2.-1.);
+  // Струя — рваная по краям, лужа и слиток — прямоугольник со скруглёнными углами.
+  vec2 k=abs(p-box.xy-box.zw*.5)-box.zw*.5+1.1;
+  float pool=smoothstep(.25,-.25,length(max(k,0.))-1.1);
+  float body=mix(1.-smoothstep(.70+.2*n,.86+.14*n,x),pool,flow.z);
+  float t=flow.w*(1.12-.5*x*x*(1.-flow.z)-.5*n*(1.-.4*flow.w));
+  vec3 c=ember(t);
+  gl_FragColor=vec4(sqrt(c)*body,body);
+}`;
+
+/** Яркие места в малом разрешении. */
+export const BRIGHT = `
+precision highp float;
+uniform sampler2D src;uniform vec2 size;uniform vec2 dir;
+void main(){
+  vec2 uv=gl_FragCoord.xy/size;vec3 c=vec3(0.);
+  for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+    vec3 v=texture2D(src,uv+(vec2(float(x),float(y))*2.-1.)*dir).rgb;v*=v;
+    float l=max(v.r,max(v.g,v.b));c+=v*smoothstep(.42,.95,l);
+  }
+  gl_FragColor=vec4(sqrt(c*.25),1.);
+}`;
+
+/** Сборка кадра: дрожание жара, свечение, дымка, затемнение углов, цвет. */
+export const FINAL = `${HEAD}
+uniform sampler2D src;uniform sampler2D glow;uniform sampler2D glow2;uniform sampler2D light;uniform sampler2D wallN;
+uniform vec4 air;
+uniform vec4 hot;
+uniform vec4 screen;
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-screen.zw)/screen.xy;
+  vec2 p=V.xy+vec2(uv.x,1.-uv.y)*V.zw;
+  vec2 o=uv;
+  if(air.x>0.){
+    float k=hot.w*smoothstep(hot.z,0.,abs(p.y-hot.y))*air.x;
+    if(k>.002)o.x+=(sin(p.y*.55+time*6.1+sin(p.x*.21))+sin(p.y*.93+time*8.7+p.x*.13)*.6)*sin(p.x*.17+time*1.3+p.y*.05)*k*.00075;
+  }
+  vec3 c=texture2D(src,o).rgb;c*=c;
+  if(air.y>0.){
+    vec3 l=texture2D(light,o).rgb;l=l*l*4.;
+    float n=texture2D(wallN,p/150.+vec2(time*.006,-time*.004)).b*texture2D(wallN,p/67.-vec2(time*.009,time*.003)).b;
+    c+=l*(.004+.040*n)*air.y;
+  }
+  vec3 g=texture2D(glow,o).rgb,g2=texture2D(glow2,o).rgb;
+  c+=(g*g*.55+g2*g2*.75)*air.z;
+  // Мягкое плечо: яркое не выгорает в белое пятно.
+  c=c*(1.+c*.28)/(1.+c*.62);c*=1.16;
+  float m=dot(c,vec3(.3,.59,.11));
+  c=mix(vec3(m),c,1.10);c=mix(c*vec3(.93,.99,1.12),c*vec3(1.05,1.,.93),smoothstep(.0,.22,m));
+  vec2 e=(uv-.5)*vec2(1.,1.08);float v=smoothstep(.34,.86,length(e));
+  c*=1.-air.w*v;
+  c=sqrt(max(c,0.));
+  gl_FragColor=vec4(c+(hash(gl_FragCoord.xy+fract(time)*91.)-.5)*.018,1.);
+}`;
