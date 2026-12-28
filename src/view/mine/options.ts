@@ -70,7 +70,8 @@ export class Options {
 
   private fill(): void {
     const shop = Store.available() ? [this.case(t('shop'), button('go', () => this.leave(), t('shop_open')))] : [];
-    this.box.replaceChildren(this.mine(), ...shop, this.switches(), this.profile(), this.papers(), make('p', 'version', this.host.version));
+    // Пока облако не подключено, входить некуда.
+    this.box.replaceChildren(this.mine(), ...shop, this.switches(), ...(Account.configured ? [this.profile()] : []), this.papers(), make('p', 'version', this.host.version));
   }
 
   /** Конфиденциальность и условия: оба магазина требуют их внутри игры. */

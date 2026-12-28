@@ -32,6 +32,7 @@
 - `npm run build` — проверка типов и сборка в `dist/`.
 - `npm run preview` — собранная версия, http://localhost:4173/glassdeep/.
 - `npm run cap:sync` — собрать игру для приложений и положить в `ios/` и `android/`; `npm run cap:ios`, `npm run cap:android` — то же и открыть Xcode или Android Studio.
+- `npm run android:apk` — сборка на свой телефон, `npm run android:bundle [-- --store]` — файл для Google Play, оба в `artifacts/android/`. `npm run cap:ios:store` — iOS с боевой рекламой. Что делает владелец — [docs/release-checklist.md](docs/release-checklist.md).
 - `npm run icons` — иконка и заставка из `art-src/cut/app_icon.png` и `splash.png`, без них временные. `npm run ios:version` — версия и номер сборки в проект iOS, перед архивом.
 - Деплой: пуш в `main` → GitHub Actions (`.github/workflows/deploy.yml`: тесты, сборка) → https://nikolay-inc.github.io/glassdeep/.
 

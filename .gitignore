@@ -7,3 +7,13 @@ dist/
 
 # Скриншоты и ролики для магазинов: пересобираются npm run store-shots и npm run promo
 artifacts/
+
+# Ключи и файлы сервисов: репозиторий открытый, им здесь не место
+*.jks
+*.keystore
+*.p8
+*.p12
+keystore.properties
+android/keystore/
+google-services.json
+GoogleService-Info.plist
