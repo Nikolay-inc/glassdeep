@@ -60,6 +60,23 @@ export class Fx {
     }
   }
 
+  /** Взрыв: осколки во все стороны, искры и густой дым. */
+  blast(x: number, y: number, r: number): void {
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const from = r * Math.sqrt(Math.random()) * 0.9;
+      const v = 30 + Math.random() * 90;
+      const at = { x: x + Math.cos(a) * from, y: y + Math.sin(a) * from, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20 };
+      this.add({ kind: 'stone', ...at, size: 0.9 + Math.random() ** 2 * 4.2, life: 0.9 + Math.random() * 1.5, spin: Math.random() * 20 - 10 });
+      if (i % 2) this.spark(at.x, at.y, 90);
+    }
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const from = r * Math.random();
+      this.add({ kind: 'puff', x: x + Math.cos(a) * from, y: y + Math.sin(a) * from, vx: Math.cos(a) * 26, vy: Math.sin(a) * 22 - 8, size: 5 + Math.random() * 6, life: 1.6 + Math.random() * 1.8, tone: i % 3 ? SANDY : SOOT, thick: 2.8 });
+    }
+  }
+
   /** Кирка высекает искры из валуна. */
   strike(x: number, y: number): void {
     for (let i = 0; i < 3; i++) this.spark(x + Math.random() * 3 - 1.5, y + Math.random() * 3 - 1.5, 34);

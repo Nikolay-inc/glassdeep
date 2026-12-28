@@ -157,6 +157,47 @@ vec2 man(vec3 p){vec2 h=vec2(9.,0.);
 vec2 hatch(vec3 p){vec2 h=vec2(9.,0.);ADD(cylz(p,.80,.08)-.02,YELLOW);ADD(max(abs(length(p.xy)-.86)-.10,abs(p.z)-.14)-.012,IRON);
   float R0=length(p.xy),a=rep(atan(p.y,p.x),PI/6.);ADD(length(vec3(R0*cos(a)-.86,R0*sin(a),p.z-.16))-.045,RUST);ADD(tor(p-vec3(0,0,.24),.32,.045),RUST);a=rep(atan(p.y,p.x),PI/2.);ADD(max(abs(R0*sin(a))-.03,max(R0-.32,abs(p.z-.22)-.03)),RUST);ADD(cylz(p,.09,.28)-.01,IRON);return h;}
 
+// Устройства. Единица — 12 клеток: рама люка и разделителя ложится точно на клетки участка.
+vec2 gate(vec3 p,bool open){vec2 h=vec2(9.,0.);vec3 q=vec3(abs(p.x),p.yz);
+  ADD(box(q-vec3(.61,0,0),vec3(.10,.72,.30),.02),IRON);ADD(box(q-vec3(.62,0,.27),vec3(.055,.74,.07),.015),RUST);
+  for(float s=-1.;s<2.;s+=2.)ADD(box(q-vec3(.76,.60*s,.10),vec3(.24,.075,.20),.02),IRON);
+  ADD(box(q-vec3(.84,0,-.05),vec3(.16,.60,.10),.02),RUST);
+  for(float y=-.4;y<.5;y+=.4)ADD(length(q-vec3(.62,y,.35))-.040,IRON);ADD(length(q-vec3(.90,.60,.31))-.034,BRASS);ADD(length(q-vec3(.90,-.60,.31))-.034,BRASS);
+  if(open){ADD(box(q-vec3(.445,-.30,.05),vec3(.055,.36,.24),.015),RED);ADD(box(q-vec3(.40,-.30,.18),vec3(.02,.28,.05),.01),IRON);}
+  else{ADD(box(q-vec3(.255,0,.05),vec3(.245,.115,.26),.02),RED);ADD(box(q-vec3(.25,.0,.31),vec3(.21,.035,.02),.01),IRON);for(float x=.10;x<.5;x+=.15)ADD(length(q-vec3(x,.0,.34))-.030,BRASS);}
+  ADD(cylx(q-vec3(.50,0,.05),.075,.05)-.01,BRASS);
+  // Маховик справа, сигнальный фонарь слева: красный, пока закрыто.
+  vec3 w=p-vec3(.84,.05,.16);ADD(tor(w,.125,.026),BRASS);ADD(cylz(w,.035,.05)-.01,IRON);ADD(seg(w,vec3(-.11,0,0),vec3(.11,0,0),.016),BRASS);ADD(seg(w,vec3(0,-.11,0),vec3(0,.11,0),.016),BRASS);
+  vec3 l=p-vec3(-.84,.05,.16);ADD(cylz(l,.12,.04)-.015,BRASS);ADD(length(l-vec3(0,0,.06))-.088,open?GLASS:FLAME);
+  return h;}
+vec2 splitter(vec3 p){vec2 h=vec2(9.,0.);vec3 q=vec3(abs(p.x),p.yz);
+  ADD(box(q-vec3(.915,0,0),vec3(.085,.835,.30),.02),IRON);ADD(box(q-vec3(.92,.78,.05),vec3(.08,.055,.34),.015),RUST);ADD(box(q-vec3(.92,-.78,.05),vec3(.08,.055,.34),.015),RUST);
+  for(float y=-.5;y<.6;y+=.25)ADD(length(q-vec3(.92,y,.31))-.030,BRASS);
+  ADD(box(p-vec3(0,-.44,0),vec3(.075,.39,.28),.02),IRON);ADD(box(p-vec3(0,-.76,.05),vec3(.10,.05,.32),.015),RUST);
+  ADD(bar(p,vec2(.03,.05),vec2(.77,.79),.05,.068,.26),RED);ADD(bar(p,vec2(.14,.16),vec2(.68,.70),.32,.022,.02),IRON);
+  ADD(cylz(p-vec3(0,.02,.10),.105,.24)-.015,BRASS);ADD(cylz(p-vec3(0,.02,.36),.045,.03)-.01,IRON);
+  return h;}
+vec2 girder(vec3 p){vec2 h=vec2(9.,0.);
+  ADD(box(p-vec3(0,.19,0),vec3(4.05,.045,.24),.01),RUST);ADD(box(p-vec3(0,-.19,0),vec3(4.05,.045,.24),.01),RUST);ADD(box(p,vec3(4.03,.19,.05),.01),IRON);
+  float x=repn(p.x,.62,6.);ADD(box(vec3(x,p.y,p.z-.10),vec3(.035,.17,.10),.01),IRON);ADD(length(vec3(abs(x)-.15,p.y-.19,p.z-.25))-.030,IRON);ADD(length(vec3(abs(x)-.15,p.y+.19,p.z-.25))-.030,IRON);return h;}
+vec2 dynamite(vec3 p){vec2 h=vec2(9.,0.);
+  for(float i=-1.;i<2.;i++){vec3 q=p-vec3(.40*i,-.28+.02*i,-.12);ADD(cyl(q,.19,.62)-.015,RED);ADD(cyl(q-vec3(0,.62,0),.13,.03)-.01,CLOTH+30);}
+  for(float s=-1.;s<2.;s+=2.){vec3 q=p-vec3(.21*s,-.30-.02*s,.20);ADD(cyl(q,.19,.62)-.015,RED);ADD(cyl(q-vec3(0,.62,0),.13,.03)-.01,CLOTH+30);}
+  for(float y=-.62;y<.2;y+=.52){for(float i=-1.;i<2.;i++)ADD(cyl(p-vec3(.40*i,y,-.12),.215,.05)-.01,DARK);for(float s=-1.;s<2.;s+=2.)ADD(cyl(p-vec3(.21*s,y,.20),.215,.05)-.01,DARK);ADD(box(p-vec3(0,y,.36),vec3(.07,.09,.05),.01),BRASS);}
+  // Запал с фитилём.
+  ADD(cyl(p-vec3(-.02,.40,.10),.055,.10)-.01,BRASS);
+  vec3 a=vec3(-.02,.50,.10);for(float i=1.;i<7.;i++){float t=i/6.;vec3 b=vec3(-.02+.34*t*t+.05*sin(t*9.),.50+.44*t-.10*t*t,.10);ADD(seg(p,a,b,.030),CLOTH+30);a=b;}
+  return h;}
+vec2 detonator(vec3 p){vec2 h=vec2(9.,0.);
+  ADD(box(p-vec3(0,-.42,0),vec3(.62,.50,.42),.03),PLANK);for(float s=-1.;s<2.;s+=2.)ADD(box(p-vec3(0,-.42+.40*s,0),vec3(.65,.055,.45),.015),RUST);
+  ADD(box(p-vec3(0,.10,0),vec3(.20,.05,.2),.02),IRON);ADD(cyl(p-vec3(0,.42,0),.045,.40),IRON);ADD(cylx(p-vec3(0,.86,0),.075,.46)-.02,WOOD);
+  for(float s=-1.;s<2.;s+=2.){ADD(cylz(p-vec3(.32*s,-.42,.44),.07,.05)-.01,BRASS);}ADD(box(p-vec3(0,-.42,.43),vec3(.15,.12,.02),.01),BRASS);
+  return h;}
+vec2 chute(vec3 p){vec2 h=vec2(9.,0.);p.xy=rot(-.62)*p.xy;
+  ADD(box(p-vec3(0,-.16,0),vec3(1.05,.045,.34),.01),IRON);ADD(box(p-vec3(0,.0,.33),vec3(1.05,.18,.03),.01),RUST);ADD(box(p-vec3(0,.0,-.33),vec3(1.05,.18,.03),.01),RUST);
+  for(float x=-.8;x<.9;x+=.4)ADD(length(p-vec3(x,.09,.37))-.030,BRASS);for(float s=-1.;s<2.;s+=2.)ADD(box(p-vec3(.98*s,0,.02),vec3(.05,.21,.38),.01),IRON);
+  return h;}
+
 float wedge(vec3 p,vec3 b,float k){float t=clamp((p.y/b.y+1.)*.5,0.,1.);float s=mix(1.,k,t);return box(vec3(p.x/s,p.y,p.z/s),b,.04)*.8;}
 // Слитки: стекло стопкой, железо, медь, сталь, золото, мешок угля.
 vec2 ingot(vec3 p,int kind){vec2 h=vec2(9.,0.);
@@ -189,9 +230,9 @@ vec2 icon(vec3 p,int k){vec2 h=vec2(9.,0.);
   if(k==4){ADD(cylz(p,.86,.12)-.03,BRASS);h.x=max(h.x,-(cylz(p-vec3(0,0,.16),.70,.10)));ADD(cylz(p-vec3(0,0,.03),.71,.03),DIAL);ADD(bar(p,vec2(0,0),vec2(.34,-.40),.10,.032,.02),RED);ADD(cylz(p-vec3(0,0,.10),.075,.05)-.01,BRASS);
     for(float i=0.;i<9.;i++){float a=2.36+i*.589;vec2 d=vec2(cos(a),sin(a));ADD(bar(p,d*.55,d*.66,.075,.017,.012),DARK);}return h;}
   ADD(box(p-vec3(0,-.30,0),vec3(.62,.50,.18),.08),IRON);ADD(max(abs(length((p.xy-vec2(0,.20))*vec2(1.,.8))-.42)-.075+max(0.,abs(p.z)-.05),.18-p.y),RUST);ADD(cylz(p-vec3(0,-.24,.18),.13,.03)-.01,BRASS);ADD(cylz(p-vec3(0,-.22,.20),.05,.04),DARK);ADD(box(p-vec3(0,-.36,.21),vec3(.028,.12,.03),.005),DARK);return h;}
-vec2 scene(vec3 p){if(K>=40)return icon(p,K-40);if(K>=30)return ui(p,K-30);if(K>=20)return ingot(p,K-20);
+vec2 scene(vec3 p){if(K==60)return girder(p);if(K>=40)return icon(p,K-40);if(K>=30)return ui(p,K-30);if(K>=20)return ingot(p,K-20);
   if(K==0)return lantern(p);if(K==1)return support(p);if(K==2)return cart(p);if(K==3)return mould(p);if(K==4)return spout(p);if(K==5)return lift(p);
-  if(K==6)return beam(p);if(K==7)return rails(p);if(K==8)return chain(p);if(K==9)return headframe(p);if(K==10)return smelter(p);if(K==11)return house(p);if(K==12)return man(p);return hatch(p);}
+  if(K==6)return beam(p);if(K==7)return rails(p);if(K==8)return chain(p);if(K==9)return headframe(p);if(K==10)return smelter(p);if(K==11)return house(p);if(K==12)return man(p);if(K==14)return gate(p,false);if(K==15)return gate(p,true);if(K==16)return splitter(p);if(K==17)return dynamite(p);if(K==18)return detonator(p);if(K==19)return chute(p);return hatch(p);}
 
 struct Mat{vec3 c;float gloss,power,bump,glow;};
 float height(vec3 p,int m){
@@ -209,7 +250,7 @@ Mat look(vec3 p,int m){
   else if(m==RUST){float u=smoothstep(.40,.62,a*.7+b*.35);r.c=mix(vec3(.070,.052,.042),vec3(.155,.068,.034),u);r.gloss=mix(.40,.10,u);r.power=18.;}
   else if(m==BRASS){r.c=mix(vec3(.27,.17,.055),vec3(.09,.060,.030),smoothstep(.45,.7,a));r.gloss=.9;r.power=34.;}
   else if(m==GLASS){r.c=vec3(.55,.36,.14);r.gloss=1.;r.power=60.;}
-  else if(m==FLAME){r.c=vec3(1.,.72,.34);r.glow=1.6;}
+  else if(m==FLAME){r.c=K==14?vec3(1.,.16,.05):vec3(1.,.72,.34);r.glow=K==14?.75:1.6;}
   else if(m==BRICK){vec2 k=vec2(p.x+p.z,p.y)*vec2(11.,24.);k.x+=.5*mod(floor(k.y),2.);float t=r1(ivec3(floor(k),9));vec2 f=abs(fract(k)-.5);float j=smoothstep(.5,.42,f.x)*smoothstep(.5,.36,f.y);r.c=mix(vec3(.080,.070,.063),mix(vec3(.115,.050,.035),vec3(.215,.100,.066),t),j)*(.55+.8*a);r.c*=mix(1.,.45,smoothstep(.1,.9,p.y));}
   else if(m==ROOF){r.c=mix(vec3(.080,.085,.092),vec3(.120,.066,.042),smoothstep(.45,.66,a));r.gloss=.25;}
   else if(m==STONE)r.c=mix(vec3(.13,.125,.12),vec3(.30,.285,.265),a)*(.7+.5*b);

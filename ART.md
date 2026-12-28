@@ -234,6 +234,12 @@ Copper ore pile texture: small crushed orange-brown and turquoise-green ore piec
 Mine devices, six separate objects: 1 closed iron slide gate, 2 open iron slide gate, 3 iron triangle flow splitter, 4 bundle of dynamite sticks with a fuse, 5 detonator box with a plunger, 6 short iron chute. Realistic detailed 3D game asset, warm light from the top left. 3x2 grid, wide gaps, strict front view, plain pure white background, no ground, no shadow, no text.
 ```
 
+- [ ] **girder** · `white` · 3:2 · стальная балка полка, на ней стоит люк
+
+```text
+One long horizontal steel girder, riveted old I-beam with ribs, dark iron with orange rust, straight, full length visible. Realistic detailed 3D game asset, warm light from the top left. Strict front view, no perspective, centered, plain pure white background, no ground, no shadow, no text.
+```
+
 - [ ] **finds_gems** · `white` · 3:2 · находки: самоцветы · нарезать: gem_1..6
 
 ```text

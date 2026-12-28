@@ -1,12 +1,13 @@
 // Ужимает временные замены до размера, который берёт игра, чтобы не раздувать репозиторий.
-// Запуск после любого скрипта замен: node scripts/stub/shrink.mjs
+// Запуск после любого скрипта замен: node scripts/stub/shrink.mjs [начало имени…]. Без имён — все.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { rule } from '../art.mjs';
 
 const DIR = 'art-src/stub';
 const { sizes } = JSON.parse(readFileSync('art-src/screen.json', 'utf8'));
-const files = readdirSync(DIR).filter((f) => f.endsWith('.png'));
+const only = process.argv.slice(2);
+const files = readdirSync(DIR).filter((f) => f.endsWith('.png') && (!only.length || only.some((n) => f.startsWith(n))));
 let [before, after] = [0, 0];
 for (const name of new Set(files.map((f) => f.split('.')[0]))) {
   const r = rule(sizes, name);

@@ -42,7 +42,7 @@ async function begin(): Promise<void> {
   // ?rec=1 — записывать ввод. Запись повторяется только с начала, поэтому на новом мире.
   if (params.has('rec') && !saved) world.record = [];
   const perf = params.get('perf') === '1';
-  const scene = new MineScene({ world, art: await loadArt(), cy: saved?.cy ?? null, perf, lab, save: (cy) => void (lab || saveWorld(world, cy)) });
+  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, save: (cy) => void (lab || saveWorld(world, cy)) });
   const game = new Phaser.Game(config(scene));
   if (lab || perf || world.record) Object.assign(window, { glassdeep: { world, scene, game } });
 }

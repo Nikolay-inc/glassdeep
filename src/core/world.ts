@@ -42,6 +42,8 @@ export class World {
   /** Самый глубокий открытый участок: на нём сейчас работает игрок. */
   current = 0;
   private readonly made: MineSection[] = [];
+  /** Участки из сохранения, которые ещё не понадобились: разворачиваем их по одному, чтобы игра открывалась сразу. */
+  private readonly kept: (SavedSection | undefined)[] = [];
 
   constructor(private readonly plans: (i: number) => Plan | null = planAt) {
     this.section(0);
@@ -51,7 +53,12 @@ export class World {
   section(i: number): MineSection | null {
     if (this.made[i]) return this.made[i];
     const plan = i < 0 ? null : this.plans(i);
-    return plan && (this.made[i] = new MineSection(plan, i, (e) => this.on(e)));
+    if (!plan) return null;
+    const s = (this.made[i] = new MineSection(plan, i, (e) => this.on(e)));
+    const q = this.kept[i];
+    this.kept[i] = undefined;
+    if (q) s.restore(q);
+    return s;
   }
 
   /** Участок, на котором сейчас работает игрок. */
@@ -160,7 +167,7 @@ export class World {
       awake: [...this.awake],
       deep: this.deep,
       stock: { ...this.stock },
-      sections: Array.from({ length: this.current + 1 }, (_, i) => this.section(i)!.save()),
+      sections: Array.from({ length: this.current + 1 }, (_, i) => this.kept[i] ?? this.section(i)!.save()),
     };
   }
 
@@ -172,12 +179,13 @@ export class World {
     w.awake = [...d.awake];
     w.deep = d.deep;
     w.stock = { ...d.stock };
-    d.sections.forEach((q, i) => {
-      const s = w.section(i);
-      if (!s) throw new Error('Участков в игре меньше, чем в сохранении');
-      s.restore(q);
-    });
+    w.made.length = 0;
+    w.kept.splice(0, w.kept.length, ...d.sections);
     w.current = d.sections.length - 1;
+    // Текущий участок разворачиваем сразу: если он битый, лучше узнать об этом до начала игры.
+    if (!w.section(w.current)) throw new Error('Участков в игре меньше, чем в сохранении');
+    // Раньше участков было меньше, и последний уже пройден: спускаемся к новому.
+    if (w.here.won && w.section(w.current + 1)) w.current++;
     return w;
   }
 }

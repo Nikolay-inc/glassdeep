@@ -20,12 +20,31 @@ export const ART = list as unknown as Record<string, Entry>;
 /** Что нужно игре на старте: первая зона и поверхность. Остальное догружается, когда понадобится. */
 const START =
   /^(tex_(clay|rock|wall)|(lump|pile)_(coal|iron|quartz)|hopper|firebox|furnace|minecart|mould|lantern|support|spout|beam|rails|chain|boulder|sky|headframe|b_(smelter|house)|foreman|lift|hatch|ui_(button|plate|tube)|ic_(pickaxe|collapse|mine|depth)|ingot)([._]|$)/;
-export const startNames = (): string[] => Object.keys(ART).filter((n) => START.test(n));
+/** Что появляется глубже: номер участка с нуля, к которому картинки должны быть готовы. */
+const LATER: readonly (readonly [number, RegExp])[] = [
+  [9, /^(gate_|girder)/],
+  [18, /^(dynamite|splitter|tex_granite)/],
+  [36, /^(lump|pile)_copper/],
+];
+/** Картинки, без которых участок section не показать. */
+export const startNames = (section = 0): string[] =>
+  Object.keys(ART).filter((n) => START.test(n) || LATER.some(([from, names]) => from <= section && names.test(n)));
 
 export const artUrl = (name: string): string => `${import.meta.env.BASE_URL}art/${name}.webp?v=${ART[name].v}`;
 
+export type Pictures = Map<string, HTMLImageElement>;
+
 export class Art {
-  constructor(private readonly images: ReadonlyMap<string, HTMLImageElement>) {}
+  constructor(private readonly images: Pictures) {}
+
+  /** Всё, что понадобится глубже и ещё не загружено. Картинки встанут на место, когда их отдадут в add. */
+  later(): Promise<Pictures> {
+    return load(startNames(Infinity).filter((n) => !this.images.has(n)));
+  }
+
+  add(more: Pictures): void {
+    for (const [name, image] of more) this.images.set(name, image);
+  }
 
   has(...names: string[]): boolean {
     return names.every((n) => this.images.has(n));
@@ -46,19 +65,22 @@ export class Art {
   }
 }
 
-export async function loadArt(): Promise<Art> {
-  const images = new Map<string, HTMLImageElement>();
+/** Загружает картинки пачкой. Какая не пришла, вместо той игра рисует кодом. */
+async function load(names: readonly string[]): Promise<Pictures> {
+  const images: Pictures = new Map();
   await Promise.all(
-    startNames().map(async (name) => {
+    names.map(async (name) => {
       const image = new Image();
       image.src = artUrl(name);
       try {
         await image.decode();
         images.set(name, image);
       } catch {
-        // Картинка не пришла — на её месте останется рисунок кодом.
+        /* рисунок кодом уже есть */
       }
     }),
   );
-  return new Art(images);
+  return images;
 }
+
+export const loadArt = async (section: number): Promise<Art> => new Art(await load(startNames(section)));

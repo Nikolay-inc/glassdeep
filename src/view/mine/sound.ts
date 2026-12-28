@@ -124,6 +124,29 @@ export class Sound {
     [523, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.7, 0.06, 0.05 + i * 0.07));
   }
 
+  /** Люк лязгнул: удар железа и короткий звон. */
+  gate(open: boolean): void {
+    if (!this.ready) return;
+    this.knock(420, 0.12, 0.7, 0, 1.6);
+    this.knock(1900, 0.05, 0.3, 0.02, 3);
+    this.tone(open ? 246 : 196, 0.35, 0.09, 0.02, 'triangle');
+    this.tone(open ? 587 : 466, 0.25, 0.04, 0.03, 'triangle');
+  }
+
+  /** Фитиль шипит, пока горит. */
+  fuse(): void {
+    if (this.ready) this.knock(5200, 0.85, 0.28, 0, 0.8, 'highpass');
+  }
+
+  /** Взрыв в породе: глухой удар, раскат и осыпь. */
+  blast(): void {
+    if (!this.ready) return;
+    this.tone(92, 0.55, 0.5, 0, 'sine', 34);
+    this.knock(150, 1.3, 2.2, 0, 0.6, 'lowpass');
+    this.knock(900, 0.22, 0.9, 0, 0.7);
+    this.knock(2300, 0.9, 0.16, 0.18, 0.8);
+  }
+
   /** Кирка сломалась. */
   snap(): void {
     if (!this.ready) return;

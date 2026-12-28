@@ -1,5 +1,8 @@
-import type { Art } from '../art';
-import type { Gl, Program } from './gl';
+import type { Art, Pictures } from '../art';
+import type { Gl, Program, Target } from './gl';
+
+const TILE = /^(tex|pile)_/;
+const LUMP = /^(lump|boulder)_/;
 
 export interface Surface {
   color: WebGLTexture;
@@ -30,6 +33,8 @@ export class Assets {
   readonly flat: WebGLTexture;
   readonly blank: WebGLTexture;
   private readonly copy: Program;
+  /** Лист кусков: цвет и рельеф. */
+  private readonly frames: readonly [Target, Target];
   private readonly ready = new Map<string, Surface | null>();
 
   constructor(private readonly g: Gl, private readonly art: Art) {
@@ -46,19 +51,45 @@ export class Assets {
     this.flat = dot([128, 128, 128, 255]);
     this.blank = dot([90, 74, 60, 255]);
 
-    const color = g.target(SHEET.w, SHEET.h, gl.LINEAR);
-    const relief = g.target(SHEET.w, SHEET.h, gl.LINEAR);
+    this.frames = [g.target(SHEET.w, SHEET.h, gl.LINEAR), g.target(SHEET.w, SHEET.h, gl.LINEAR)];
     gl.disable(gl.BLEND);
-    for (const [target, clear] of [[color, [0, 0, 0, 0]], [relief, [0.5, 0.5, 0.5, 1]]] as const) {
+    for (const [target, clear] of [[this.frames[0], [0, 0, 0, 0]], [this.frames[1], [0.5, 0.5, 0.5, 1]]] as const) {
       g.into(target);
       gl.clearColor(clear[0], clear[1], clear[2], clear[3]);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
+    [this.sheet, this.sheetN] = this.frames.map((t) => t.texture);
+    this.lumps(() => true);
+    // Всё готовим заранее: посреди кадра это сбило бы текущий шейдер.
+    for (const name of art.names('')) this.surface(name, TILE.test(name));
+    for (const name of ['hopper.back', 'firebox.back', 'b_house.win', 'b_smelter.win']) this.surface(name, false);
+  }
+
+  /** Картинки догрузились: ставим их на место. Звать до рисования кадра. */
+  adopt(more: Pictures): void {
+    this.art.add(more);
+    const names = [...more.keys()];
+    const { gl } = this.g;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    if (names.some((n) => LUMP.test(n))) this.lumps((n) => names.includes(n));
+    for (const name of names) {
+      if (/\.n$/.test(name)) continue;
+      this.ready.delete(name);
+      this.surface(name, TILE.test(name));
+    }
+  }
+
+  /** Раскладывает куски руды и валуны по листу. */
+  private lumps(wanted: (name: string) => boolean): void {
+    const { art, g } = this;
+    const { gl } = g;
+    const [color, relief] = this.frames;
     SHEET.rows.forEach((kind, row) => {
       for (let i = 0; i < 6; i++) {
         const name = kind === 'boulder' ? `boulder_${i + 1}` : `lump_${kind}_${i + 1}`;
         const image = art.image(name);
-        if (!image) continue;
+        if (!image || !wanted(name)) continue;
         const k = SHEET.inner / Math.max(image.width, image.height);
         const [w, h] = [Math.round(image.width * k), Math.round(image.height * k)];
         const area = [i * SHEET.slot + ((SHEET.slot - w) >> 1), row * SHEET.slot + ((SHEET.slot - h) >> 1), w, h] as const;
@@ -67,17 +98,11 @@ export class Assets {
         if (strip) this.stamp(strip, relief, area, true);
       }
     });
-    for (const t of [color, relief]) {
+    for (const t of this.frames) {
       gl.bindTexture(gl.TEXTURE_2D, t.texture);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.deleteFramebuffer(t.frame);
     }
-    this.sheet = color.texture;
-    this.sheetN = relief.texture;
-    // Всё готовим заранее: посреди кадра это сбило бы текущий шейдер.
-    for (const name of art.names('')) this.surface(name, /^(tex|pile)_/.test(name));
-    for (const name of ['hopper.back', 'firebox.back', 'b_house.win', 'b_smelter.win']) this.surface(name, false);
   }
 
   private stamp(image: TexImageSource, to: { frame: WebGLFramebuffer; w: number; h: number }, area: readonly [number, number, number, number], strip: boolean): void {

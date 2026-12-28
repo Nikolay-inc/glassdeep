@@ -267,6 +267,15 @@ export interface SavedSection {
   won: boolean;
   hoppers: [full: boolean, good: number, bad: number][];
   devices?: number[];
+  /** Отпечаток раскладки. Участок в игре переделали — старые клетки к нему не подходят. */
+  plan?: number;
+}
+
+/** Отпечаток всего, что влияет на клетки участка. */
+function stamp({ hoppers, deposits, boulders, bands, devices, seed }: Plan): number {
+  let h = 0x811c9dc5;
+  for (const c of JSON.stringify([hoppers, deposits, boulders, bands, devices, seed])) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  return h >>> 0;
 }
 
 /** Живой участок: физика, счёт бункеров, плавка и обвал. */
@@ -564,12 +573,25 @@ export class MineSection {
       won: this.won,
       hoppers: this.hoppers.map((h) => [h.full, h.good, h.bad]),
       ...(this.devices.length ? { devices: [...this.devices] } : {}),
+      plan: stamp(this.plan),
     };
   }
 
+  /** Участок переделали после сохранения? В старых сохранениях отпечатка нет, там сверяем стенки бункеров и валуны. */
+  private changed(d: SavedSection, saved: Uint8Array): boolean {
+    if (d.plan !== undefined) return d.plan !== stamp(this.plan);
+    if (d.hoppers.length !== this.hoppers.length || this.devices.length) return true;
+    return this.grid.g.some((c, k) => (c === STONE || c === WALL) !== (saved[k] === STONE || saved[k] === WALL));
+  }
+
+  /** Если участок с тех пор переделали, он остаётся нетронутым, но слиток второй раз не даёт. */
   restore(d: SavedSection): void {
-    if (!PHASES.includes(d.phase) || d.hoppers.length !== this.hoppers.length) throw new Error('Сохранение от другого участка');
-    unpack(d.cells, this.grid.g);
+    this.won = d.won;
+    const cells = new Uint8Array(this.grid.g.length);
+    if (!PHASES.includes(d.phase)) throw new Error('Битое сохранение');
+    unpack(d.cells, cells);
+    if (this.changed(d, cells)) return;
+    this.grid.g.set(cells);
     this.grid.step = d.step;
     this.grid.wakeAll();
     this.phase = d.phase;
@@ -577,7 +599,6 @@ export class MineSection {
     this.still = d.still;
     this.dug = d.dug;
     this.reason = d.reason;
-    this.won = d.won;
     this.hoppers.forEach((h, i) => ([h.full, h.good, h.bad] = d.hoppers[i]));
     d.devices?.forEach((v, i) => (this.devices[i] = v));
   }

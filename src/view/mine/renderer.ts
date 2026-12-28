@@ -1,6 +1,6 @@
 import { LUMP_SHADE, MATERIALS, shadeOf } from '../../core/materials';
 import { ROWS, type MineSection } from '../../core/mine';
-import { DIRT, EMPTY, LOOSE, W, WALL } from '../../core/sand';
+import { DIRT, EMPTY, HARD, LOOSE, STONE, W, WALL } from '../../core/sand';
 import type { Art } from '../art';
 import { Assets, SHEET, type Surface } from './assets';
 import { Batch } from './batch';
@@ -43,6 +43,8 @@ export interface Thing {
   behind?: boolean;
   /** Вмурован в породу: она неровно находит на край. */
   set?: boolean;
+  /** Валун задело взрывом: рисуем только то, что от него осталось. */
+  cut?: boolean;
   /** Насколько светятся сами собой яркие места картинки. */
   glow?: number;
   /** Раскалён: 0 — холодный, 1 — белый. */
@@ -92,6 +94,11 @@ export interface Frame {
 /** Что рисовать. Стенд переключает это кнопками, игра — по скорости телефона. */
 const [BW, BH] = [15, 16];
 const [COLS, LINES] = [W / BW, ROWS / BH];
+
+/** Твёрдый камень в том, что видит шейдер. */
+const TOUGH = 3;
+/** Плоская гранитная плита: рисуется самой породой, а не картинкой валуна. */
+export const isSlab = (b: { rx: number; ry: number }): boolean => b.rx / b.ry > 1.9;
 
 /** Место участка в окне поля: свои клетки, куски и блоки. */
 interface Slot {
@@ -293,7 +300,14 @@ export class MineRenderer {
     const { bytes } = this;
     if (!s) return void bytes.fill(DIRT);
     bytes.set(s.grid.g);
+    // Стенок и полков здесь не видно: их закрывают картинки. Место 3 занимает твёрдый камень.
     for (let k = 0; k < bytes.length; k++) if (bytes[k] === WALL) bytes[k] = EMPTY;
+    else if (bytes[k] === HARD) bytes[k] = TOUGH;
+    for (const b of s.plan.boulders) {
+      if (!isSlab(b)) continue;
+      const [y0, y1] = [Math.max(0, Math.floor(b.cy - b.ry)), Math.min(ROWS, Math.ceil(b.cy + b.ry))];
+      for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) if (bytes[y * W + x] === STONE && ((x + 0.5 - b.cx) / b.rx) ** 2 + ((y + 0.5 - b.cy) / b.ry) ** 2 < 1) bytes[y * W + x] = TOUGH;
+    }
   }
 
   /** Клетки в видеопамять, сглаженное поле, списки кусков и блоков — только у участков, где что-то изменилось. */
@@ -433,10 +447,14 @@ export class MineRenderer {
   private terrain(to: Target): void {
     const { g, assets } = this;
     const u = this.common(this.p.terrain, to);
-    const [a, b, w] = ['tex_clay', 'tex_rock', 'tex_wall'].map((n) => assets.tile(n));
+    const [a, b, w, c] = ['tex_clay', 'tex_rock', 'tex_wall', 'tex_granite'].map((n) => assets.tile(n));
     this.surface(5, a, u.rockA, u.rockAN);
     this.surface(7, b, u.rockB, u.rockBN);
     g.bind(9, w.color, u.wall);
+    this.surface(10, c, u.rockC, u.rockCN);
+    g.gl.uniform2f(u.sizeC, c.w, c.h);
+    const tough = this.slots.some(({ section: s }) => s && (s.plan.bands?.length || s.plan.boulders.some(isSlab)));
+    g.gl.uniform4f(u.hard, +tough, 1, 1, 1);
     g.gl.uniform2f(u.sizeA, a.w, a.h);
     g.gl.uniform2f(u.sizeB, b.w, b.h);
     g.gl.uniform2f(u.sizeW, w.w * 0.9, w.h * 0.9);
@@ -521,7 +539,7 @@ export class MineRenderer {
       gl.uniform4f(u.part, ...part);
       gl.uniform1f(u.flip, part[2] < 0 ? -1 : 1);
       gl.uniform4f(u.tint, ...(t.tint ?? [1, 1, 1, 1]));
-      gl.uniform4f(u.look, t.relief ?? 1.3, t.gloss ?? 0.35, t.set ? 2 : t.behind ? 1 : 0, t.glow ?? 0);
+      gl.uniform4f(u.look, t.relief ?? 1.3, t.gloss ?? 0.35, t.set ? (t.cut ? 3 : 2) : t.behind ? 1 : 0, t.glow ?? 0);
       gl.uniform1f(u.heat, t.heat ?? 0);
       gl.uniform1f(u.self, t.self ?? 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

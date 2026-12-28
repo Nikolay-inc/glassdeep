@@ -12,11 +12,11 @@ interface Run {
 const runs = Object.entries(import.meta.glob<Run>('./fixtures/run-*.json', { eager: true, import: 'default' }));
 
 describe.runIf(runs.length).each(runs)('записанное прохождение %s', (_, run) => {
-  it('проходит десять участков без обвала и совпадает с браузером', () => {
+  it('проходит первую зону без обвала и совпадает с браузером', () => {
     const w = replay(run.ops, run.steps);
     expect(run.ops.some((o) => o[1] === 'fall')).toBe(false);
-    for (let i = 0; i < 10; i++) expect(w.section(i)!.won, `участок ${i + 1}`).toBe(true);
-    expect(w.metres).toBe(250);
+    for (let i = 0; i < 18; i++) expect(w.section(i)!.won, `участок ${i + 1}`).toBe(true);
+    expect(w.metres).toBe(450);
     expect(w.hash()).toBe(run.hash);
   });
 

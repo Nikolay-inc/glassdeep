@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROWS } from '../src/core/mine';
+import { ROWS, type Plan } from '../src/core/mine';
 import { EMPTY, W } from '../src/core/sand';
 import { World, replay, type Op } from '../src/core/world';
 import { EASY, drag, easy, pass, runUntil } from './helpers';
@@ -196,6 +196,36 @@ describe('сохранение', () => {
     turn(w, 600);
     turn(copy, 600);
     expect(copy.hash()).toBe(w.hash());
+  });
+
+  it('участок переделали после сохранения: он снова целый, но слиток второй раз не даёт', () => {
+    const w = world();
+    pass(w);
+    w.setAwake(1, 1);
+    w.dig(50, ROWS + 64, 57, ROWS + 100);
+    const saved = JSON.parse(JSON.stringify(w.save()));
+    const moved = (i: number): Plan | null => (i < 3 ? { ...EASY, hoppers: [{ cx: 50, takes: 'coal' }, EASY.hoppers[1]], seed: EASY.seed + i } : null);
+    // Со старыми сохранениями то же самое: отпечатка раскладки в них ещё не было.
+    for (const old of [false, true]) {
+      const d = structuredClone(saved);
+      if (old) for (const s of d.sections) delete s.plan;
+      const copy = World.load(d, moved);
+      expect(copy.section(0)!.won).toBe(true);
+      expect(copy.section(0)!.phase).toBe('play');
+      expect(copy.here.dug).toBe(0);
+      expect(cellsOf(copy, 1)).toBe(cellsOf(new World(moved), 1));
+      expect(World.load(structuredClone(d), easy(3)).here.dug, 'та же раскладка — тот же участок').toBe(w.here.dug);
+    }
+  });
+
+  it('в игре появились новые участки: мир продолжается с них', () => {
+    const w = new World(easy(1));
+    pass(w);
+    expect(w.current).toBe(0);
+    const copy = World.load(JSON.parse(JSON.stringify(w.save())), easy(2));
+    expect(copy.current).toBe(1);
+    expect(copy.section(0)!.won).toBe(true);
+    expect(copy.here.phase).toBe('play');
   });
 
   it('старое и битое сохранение не загружаются', () => {

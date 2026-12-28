@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, linesOf, type MineEvent, type Point } from '../core/mine';
-import { DIRT, EMPTY, STEPS_PER_SECOND, STONE, W, WALL } from '../core/sand';
+import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, linesOf, type MineEvent, type Point, type Step } from '../core/mine';
+import { BLAST } from '../core/devices';
+import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sand';
 import type { World } from '../core/world';
-import type { Art } from './art';
+import type { Art, Pictures } from './art';
 import { CELL, Camera, GROUND } from './camera';
 import { Controls } from './controls';
 import { Fx } from './mine/fx';
@@ -60,9 +61,13 @@ export class MineScene extends Phaser.Scene {
   private savedStamp = '';
   private lamp = { x: 88, y: 92, power: 0.3, dx: 0, dy: 1, focus: 0 };
   private shake = 0;
+  /** Картинки, которые догрузились и ждут начала кадра. */
+  private late: Pictures | null = null;
   /** Слиток готов: сколько секунд прошло и с какого участка. */
   private leaving: { section: number; t: number; sent: boolean } | null = null;
-  private show: { lines: Point[][]; line: number; at: number } | null = null;
+  private show: { steps: readonly Step[]; step: number; at: number; rest: number; y0: number } | null = null;
+  /** Вспышка взрыва: место и сколько прошло. */
+  private flash: { x: number; y: number; t: number } | null = null;
   /** Подсказка новичку: где сейчас кирка-призрак и насколько она видна. */
   private hint: { x: number; y: number; alpha: number; trail: Point[] } | null = null;
   private idle = 0;
@@ -87,11 +92,12 @@ export class MineScene extends Phaser.Scene {
       for (const { name, image } of drawn(art.image('beam'), art.image('boulder_2'))) this.mine.assets.add(name, image, 1, 1);
     };
     init();
+    void art.later().then((more) => (this.late = more));
     renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, init);
     this.fx.solid = (x, y) => {
       if (x < 1 || x > W - 1) return true;
       const c = this.cell(x, y);
-      return c > EMPTY && c <= WALL;
+      return c > EMPTY && c < LOOSE;
     };
     const ext = this.add.extern() as Phaser.GameObjects.Extern & { render: () => void };
     ext.render = () => this.paint();
@@ -102,6 +108,8 @@ export class MineScene extends Phaser.Scene {
         this.dig(x0, y0, x1, y1);
       },
       press: () => world.skip(),
+      device: (x, y) => (world.here.phase === 'play' ? world.here.deviceAt(x, y - world.current * ROWS) : -1),
+      tap: (i) => void world.tap(i),
     });
     this.hud = new Panel(art, () => this.collapse(), () => this.map.toggle());
     this.map = new MineMap(this.mapHost(), (on) => {
@@ -196,7 +204,7 @@ export class MineScene extends Phaser.Scene {
       this.fx.dig(x1, y1, n);
       this.audio.dig(n);
       this.shake = Math.min(1, this.shake + n * 0.006);
-    } else if (d > 0.4 && this.world.here.phase === 'play' && this.cell(x1, y1) === STONE && y1 % ROWS < CAVE) {
+    } else if (d > 0.4 && this.world.here.phase === 'play' && (this.cell(x1, y1) === STONE || this.cell(x1, y1) === HARD) && y1 % ROWS < CAVE) {
       this.fx.strike(x1 - (dx / d) * 2, y1 - (dy / d) * 2);
       this.audio.stone();
     }
@@ -220,8 +228,7 @@ export class MineScene extends Phaser.Scene {
 
   /** Прокопать участок по решению: удобно смотреть и снимать, не водя пальцем. */
   demo(): void {
-    const y0 = this.world.current * ROWS;
-    this.show = { lines: linesOf(this.world.here.plan.solution).map((l) => l.map(([x, y]) => [x, y + y0] as const)), line: 0, at: 0 };
+    this.show = { steps: this.world.here.plan.solution, step: 0, at: 0, rest: 0, y0: this.world.current * ROWS };
   }
 
   private playDemo(dt: number): void {
@@ -229,28 +236,36 @@ export class MineScene extends Phaser.Scene {
     if (!s) return;
     let left = dt * 62;
     while (left > 0) {
-      const line = s.lines[s.line];
-      if (!line) return void (this.show = null);
+      const step = s.steps[s.step];
+      if (!step) {
+        this.show = null;
+        this.controls.brush = null;
+        return;
+      }
+      if (s.rest > 0) return void (s.rest -= dt);
+      if (!Array.isArray(step)) {
+        if ('tap' in step) this.world.tap(step.tap);
+        s.rest = 'wait' in step ? step.wait : 0.4;
+        s.step++;
+        continue;
+      }
+      const line = step as readonly Point[];
       const i = Math.floor(s.at);
       const [a, b] = [line[i], line[i + 1]];
       if (!b) {
-        s.line++;
+        s.step++;
         s.at = 0;
         continue;
       }
       const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const from = s.at - i;
       const to = Math.min(1, from + left / span);
-      const at = (k: number): [number, number] => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      const at = (k: number): [number, number] => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + s.y0];
       this.dig(...at(from), ...at(to));
       const [x, y] = at(to);
       this.controls.brush = { x, y };
       s.at = to >= 1 - 1e-9 ? i + 1 : i + to;
       left -= Math.max(0.05, (to - from) * span);
-    }
-    if (!s.lines[s.line]) {
-      this.show = null;
-      this.controls.brush = null;
     }
   }
 
@@ -281,7 +296,8 @@ export class MineScene extends Phaser.Scene {
     this.light(dt);
     this.town.update(GROUND, view.left, now / 1000, dt, fx);
     this.stage(now / 1000, dt);
-    this.shake *= Math.exp(-dt * 7);
+    this.shake *= Math.exp(-dt * (this.shake > 1.6 ? 4 : 7));
+    if (this.flash && (this.flash.t += dt) > 0.5) this.flash = null;
     fx.step(dt, now / 1000);
     this.hud.update(world.metres, world.here.pickLeft);
     this.measure(now);
@@ -375,6 +391,21 @@ export class MineScene extends Phaser.Scene {
       this.audio.full(h.takes === 'coal');
       for (let i = 0; i < 14; i++) this.fx.ember(h.cx + Math.random() * 40 - 20, y0 + h.line + Math.random() * 6);
     }
+    if (e.type === 'gate' || e.type === 'fuse' || e.type === 'blast') {
+      const d = s.plan.devices![e.device];
+      const y = y0 + d.y;
+      if (e.type === 'gate') {
+        this.audio.gate(!!s.devices[e.device]);
+        this.shake = Math.max(this.shake, 0.35);
+        for (const dx of [-6, 0, 6]) this.fx.puff(d.cx + dx, y + 3, 5, 0.2);
+      } else if (e.type === 'fuse') this.audio.fuse();
+      else {
+        this.audio.blast();
+        this.fx.blast(d.cx, y, BLAST);
+        this.shake = 3.2;
+        this.flash = { x: d.cx, y, t: 0 };
+      }
+    }
     if (e.type === 'fail' && s.reason === 'pick') {
       this.hud.snap();
       this.audio.snap();
@@ -395,11 +426,16 @@ export class MineScene extends Phaser.Scene {
     const l = this.lamp;
     const k = l.power * (1 + 0.04 * Math.sin(time * 11) + 0.03 * Math.sin(time * 17.3));
     const lamp: Lamp = { x: l.x, y: l.y, z: 8, radius: 66, face: 1, color: [3.7 * k, 2.35 * k, 1.1 * k] };
+    const lamps = [...shown.flatMap((m) => m.lamps), ...shaft.lamps, ...this.town.lamps];
+    if (this.flash) {
+      const b = (1 - this.flash.t / 0.5) ** 2;
+      lamps.push({ x: this.flash.x, y: this.flash.y, z: 14, radius: 130, face: 1, color: [14 * b, 9 * b, 4.5 * b] });
+    }
     return {
       time,
       section: (i) => this.world.section(i),
       heat: (i) => this.smelters.get(i)?.heat ?? 0,
-      lamps: this.near(lamp, [...shown.flatMap((m) => m.lamps), ...shaft.lamps, ...this.town.lamps], top, rows),
+      lamps: this.near(lamp, lamps, top, rows),
       beam: [l.dx, l.dy, l.focus],
       back: [...shown.flatMap((m) => m.back), ...shaft.back],
       front: [...shown.flatMap((m) => m.front), ...shaft.front],
@@ -419,6 +455,8 @@ export class MineScene extends Phaser.Scene {
     const t0 = performance.now();
     const time = t0 / 1000;
     const { view: v, smelters } = this;
+    if (this.late) this.mine.assets.adopt(this.late);
+    this.late = null;
     const shown = [...smelters.values()];
     const f = this.frame(time, v.top, v.rows, shown, this.lift.draw(v.top, v.top + v.rows, time));
     if (this.hint) {

@@ -1,8 +1,10 @@
+import { SPENT } from '../../core/devices';
 import { FURNACE_TOP, HOPPER_TOP, MELT, ROWS, SHAFT, CLEAN, SPOILED, type MineSection } from '../../core/mine';
 import { STEPS_PER_SECOND } from '../../core/sand';
 import type { Fx } from './fx';
 import { CABIN, type Lift } from './lift';
-import type { Lamp, Metal, Thing } from './renderer';
+import { isSlab, type Lamp, type Metal, type Thing } from './renderer';
+import { rig } from './rig';
 
 const clamp = (v: number): number => Math.max(0, Math.min(1, v));
 const ease = (v: number): number => ((v = clamp(v)), v * v * (3 - 2 * v));
@@ -106,6 +108,7 @@ export class Smelter {
     this.front = [];
     this.metal = [];
     this.boulders();
+    rig(s, time, dt, fx, this);
     this.hang(time);
     this.furnace(s, time);
     this.casting(t, melting, done, time, fx, lift);
@@ -118,11 +121,13 @@ export class Smelter {
   }
 
   private boulders(): void {
+    const blown = this.s.devices.includes(SPENT);
     this.s.plan.boulders.forEach((b, i) => {
+      if (isSlab(b)) return;
       this.front.push({ name: 'shadow', x: b.cx - b.rx * 1.3, y: b.cy - b.ry * 1.25, w: b.rx * 2.6, h: b.ry * 2.6 });
       // Картинку берём по пропорциям валуна: лежачие для широких, круглые для остальных. Тогда её почти не растягивает.
       const shapes = b.rx / b.ry > 1.24 ? [5, 6, 2] : [1, 4];
-      this.front.push({ name: `boulder_${shapes[(this.s.plan.seed + i) % shapes.length]}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.8, gloss: 0.14, set: true, tint: [1.05, 0.98, 0.92, 1] });
+      this.front.push({ name: `boulder_${shapes[(this.s.plan.seed + i) % shapes.length]}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.8, gloss: 0.14, set: true, cut: blown, tint: [1.05, 0.98, 0.92, 1] });
     });
   }
 
@@ -293,7 +298,19 @@ export function drawn(beam: Picture, stone: Picture): { name: string; image: HTM
     c.fillStyle = g;
     c.fillRect(0, 0, 48, 48);
   });
-  const out = [{ name: 'dot', image: dot }, { name: 'mark', image: mark }, { name: 'badge', image: badge }, { name: 'dark', image: dark }, { name: 'shadow', image: shadow }];
+  // Меловой круг вокруг динамита: докуда достанет взрыв.
+  const chalk = make(256, 256, (c) => {
+    c.strokeStyle = 'rgba(236,228,210,.95)';
+    c.lineCap = 'round';
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      c.lineWidth = 5 + 2.5 * Math.sin(i * 2.7);
+      c.beginPath();
+      c.arc(128 + Math.sin(i * 5.1) * 1.6, 128 + Math.cos(i * 3.3) * 1.6, 120, a, a + 0.19 + 0.04 * Math.sin(i * 4.1));
+      c.stroke();
+    }
+  });
+  const out = [{ name: 'dot', image: dot }, { name: 'chalk', image: chalk }, { name: 'mark', image: mark }, { name: 'badge', image: badge }, { name: 'dark', image: dark }, { name: 'shadow', image: shadow }];
   if (stone) {
     // Не в фокусе: сжимаем в крошку и растягиваем обратно.
     const tiny = make(30, 24, (c) => {

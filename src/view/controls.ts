@@ -1,4 +1,4 @@
-/** Касания и мышь: один палец копает, два пальца или клеть двигают мир, колесо прокручивает. */
+/** Касания и мышь: один палец копает, тап по устройству включает его, два пальца или клеть двигают мир, колесо прокручивает. */
 
 import { SHAFT } from '../core/mine';
 import { CELL, type Camera } from './camera';
@@ -8,6 +8,8 @@ const GRAB = SHAFT - 8;
 /** Столько ждём второй палец, прежде чем начать копать. */
 const SECOND_FINGER = 80;
 const MOVED = 3;
+/** Палец на устройстве дрожит сильнее: пока он не ушёл дальше, это тап, а не копание. */
+const TREMBLE = 5;
 
 interface Point {
   x: number;
@@ -18,6 +20,9 @@ export interface ControlsHost {
   dig(x0: number, y0: number, x1: number, y1: number): void;
   /** Нажатие в мир до копания: true — его забрали, копать не надо. */
   press(): boolean;
+  /** Устройство под пальцем или −1. */
+  device(x: number, y: number): number;
+  tap(device: number): void;
 }
 
 export class Controls {
@@ -28,7 +33,9 @@ export class Controls {
   held: number | null = null;
 
   private readonly fingers = new Map<number, Point>();
-  private mode: 'idle' | 'wait' | 'dig' | 'pan' | 'dead' = 'idle';
+  private mode: 'idle' | 'wait' | 'touch' | 'dig' | 'pan' | 'dead' = 'idle';
+  /** Устройство, на котором стоит палец. */
+  private target = -1;
   private stroke: Point[] = [];
   private deadline = 0;
   private lastMove = 0;
@@ -54,7 +61,7 @@ export class Controls {
 
   /** Прервать копание до следующего касания: участок сменился или пришёл прилив. */
   cancel(): void {
-    if (this.mode === 'dig' || this.mode === 'wait') this.mode = 'dead';
+    if (this.mode === 'dig' || this.mode === 'wait' || this.mode === 'touch') this.mode = 'dead';
     this.digging = false;
     this.brush = null;
   }
@@ -81,7 +88,7 @@ export class Controls {
     const p = this.at(e);
 
     if (this.fingers.size > 1) {
-      if (this.mode === 'wait' || this.mode === 'dig') this.pan();
+      if (this.mode === 'wait' || this.mode === 'touch' || this.mode === 'dig') this.pan();
       return;
     }
     if (p.x >= GRAB) {
@@ -91,8 +98,13 @@ export class Controls {
       this.mode = 'dead';
     } else {
       this.camera.velocity = 0;
-      this.mode = 'wait';
       this.stroke = [p];
+      this.target = this.host.device(p.x, p.y);
+      if (this.target >= 0) {
+        this.mode = 'touch';
+        return;
+      }
+      this.mode = 'wait';
       this.brush = p;
       this.deadline = performance.now() + SECOND_FINGER;
       if (e.pointerType === 'mouse') this.begin();
@@ -117,25 +129,26 @@ export class Controls {
       if (this.held !== null) this.held = this.at(e).y;
       return;
     }
-    if (this.mode !== 'wait' && this.mode !== 'dig') return;
+    if (this.mode !== 'wait' && this.mode !== 'touch' && this.mode !== 'dig') return;
     const steps = e.getCoalescedEvents?.() ?? [];
     for (const q of steps.length ? steps : [e]) this.point(this.at(q));
   }
 
   private point(p: Point): void {
-    this.brush = p;
+    if (this.mode !== 'touch') this.brush = p;
     const last = this.stroke[this.stroke.length - 1];
     this.stroke.push(p);
     if (this.mode === 'dig') {
       this.host.dig(last.x, last.y, p.x, p.y);
       this.stroke = [p];
-    } else if (Math.hypot(p.x - this.stroke[0].x, p.y - this.stroke[0].y) > MOVED) this.begin();
+    } else if (Math.hypot(p.x - this.stroke[0].x, p.y - this.stroke[0].y) > (this.mode === 'touch' ? TREMBLE : MOVED)) this.begin();
   }
 
   private begin(): void {
     this.mode = 'dig';
     this.digging = true;
     const s = this.stroke;
+    this.brush = s[s.length - 1];
     this.host.dig(s[0].x, s[0].y, s[0].x, s[0].y);
     for (let i = 1; i < s.length; i++) this.host.dig(s[i - 1].x, s[i - 1].y, s[i].x, s[i].y);
     this.stroke = [s[s.length - 1]];
@@ -152,6 +165,7 @@ export class Controls {
   private up(e: PointerEvent): void {
     if (!this.fingers.delete(e.pointerId)) return;
     if (this.mode === 'wait') this.begin();
+    if (this.mode === 'touch') this.host.tap(this.target);
     if (this.fingers.size) return;
     // Палец остановился перед отпусканием — инерции нет.
     if (this.mode === 'pan' && performance.now() - this.lastMove > 80) this.camera.velocity = 0;

@@ -1,4 +1,4 @@
-// node scripts/stub/from-real.mjs
+// node scripts/stub/from-real.mjs [lumps] [piles] [wall] [granite] [copper] [firebox] — без имён делает всё, это пара минут.
 //
 // Временные замены из уже принятых картинок: руда, песок и валуны — перекрашенный уголь, россыпи — набросанные куски,
 // задняя стена — потемневший камень, топка — почерневший бункер. Настоящий файл в art-src/cut/ всегда важнее.
@@ -6,6 +6,10 @@
 import { existsSync } from 'node:fs';
 import sharp from 'sharp';
 import { blur } from '../cut.mjs';
+
+/** Какие части делать. */
+const only = process.argv.slice(2);
+const part = (name) => !only.length || only.includes(name);
 
 const CUT = 'art-src/cut';
 const STUB = 'art-src/stub';
@@ -16,6 +20,7 @@ const rnd = () => ((seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e37
 const RAMP = {
   iron: [[20, 11, 8], [78, 40, 26], [128, 70, 42], [176, 114, 78], [236, 204, 178]],
   quartz: [[74, 58, 42], [150, 126, 92], [192, 170, 130], [224, 208, 176], [255, 250, 238]],
+  copper: [[28, 13, 8], [92, 46, 26], [150, 82, 46], [204, 130, 78], [246, 206, 156]],
   boulder: [[24, 24, 27], [70, 70, 73], [108, 106, 104], [150, 146, 140], [226, 220, 208]],
 };
 const pick = (ramp, t) => {
@@ -77,7 +82,7 @@ async function pile(name, lumps, ground, [small, large], count) {
 
 const coal = [1, 2, 3, 4, 5, 6].map((i) => `${CUT}/lump_coal_${i}.png`);
 if (coal.some((f) => !existsSync(f))) throw new Error('Сначала нужна картинка lumps_coal');
-await Promise.all(
+if (part('lumps')) await Promise.all(
   [['iron', 'lump_iron', [150, 146, 148]], ['quartz', 'lump_quartz', null], ['boulder', 'boulder', [96, 84, 60]]].flatMap(([ramp, to, spots]) =>
     coal.map(async (f, i) => {
       const p = await recolor(f, RAMP[ramp], spots);
@@ -88,13 +93,76 @@ await Promise.all(
 );
 // Россыпь собираем из настоящих кусков, если владелец их уже прислал: куча и залежь должны быть из одного камня.
 const lumps = (name) => coal.map((_, i) => [`${CUT}/${name}_${i + 1}.png`, `${STUB}/${name}_${i + 1}.png`].find((f) => existsSync(f)));
-await pile('pile_coal', coal, [9, 9, 10], [60, 150], 900);
-await pile('pile_iron', lumps('lump_iron'), [30, 14, 10], [60, 150], 900);
-await pile('pile_quartz', lumps('lump_quartz'), [120, 100, 74], [34, 90], 2200);
+if (part('piles')) {
+  await pile('pile_coal', coal, [9, 9, 10], [60, 150], 900);
+  await pile('pile_iron', lumps('lump_iron'), [30, 14, 10], [60, 150], 900);
+  await pile('pile_quartz', lumps('lump_quartz'), [120, 100, 74], [34, 90], 2200);
+}
 
-const wall = await sharp(`${CUT}/tex_rock.png`).flop().modulate({ saturation: 0.62, brightness: 0.82 }).linear([1.18, 1.18, 1.18], [-14, -15, -15]).png().toBuffer();
-await sharp(wall).toFile(`${STUB}/tex_wall.png`);
+if (part('wall')) {
+  const wall = await sharp(`${CUT}/tex_rock.png`).flop().modulate({ saturation: 0.62, brightness: 0.82 }).linear([1.18, 1.18, 1.18], [-14, -15, -15]).png().toBuffer();
+  await sharp(wall).toFile(`${STUB}/tex_wall.png`);
+}
+
+// Медная руда: форма и грани железной, но рыжая, с бирюзовой коркой пятнами.
+if (part('copper')) {
+  await Promise.all(
+    lumps('lump_iron').map(async (f, i) => {
+      const p = await recolor(f, RAMP.copper, null);
+      const n = p.w * p.h;
+      const spot = blur(Float32Array.from({ length: n }, rnd), p.w, p.h, p.w * 0.055);
+      const fine = blur(Float32Array.from({ length: n }, rnd), p.w, p.h, p.w * 0.012);
+      const [lo, hi] = [0.4996, 0.5022];
+      const crust = [[8, 30, 29], [22, 78, 72], [50, 130, 116], [106, 176, 156], [204, 234, 220]];
+      for (let k = 0; k < n; k++) {
+        const s = Math.max(0, Math.min(1, (spot[k] + (fine[k] - 0.5) * 0.16 - lo) / (hi - lo)));
+        const t = (0.3 * p.data[k * 4] + 0.59 * p.data[k * 4 + 1] + 0.11 * p.data[k * 4 + 2]) / 210;
+        const c = pick(crust, t);
+        for (let j = 0; j < 3; j++) p.data[k * 4 + j] += (c[j] - p.data[k * 4 + j]) * s * 0.85;
+      }
+      await png(p).toFile(`${STUB}/lump_copper_${i + 1}.png`);
+    }),
+  );
+  await pile('pile_copper', lumps('lump_copper'), [44, 26, 16], [60, 150], 900);
+}
+
+// Гранит: рисунок бурого камня, но холодный и светлее, с трещинами и медной зеленью в жилах.
+if (part('granite')) {
+  const p = await raw(`${CUT}/tex_rock.png`);
+  // Шум с периодом во всю плитку, поэтому шва не видно.
+  const lattice = Array.from({ length: 4096 }, rnd);
+  const noise = (u, v, n, seed) => {
+    const [x, y] = [u * n, v * n];
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    const [fx, fy] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
+    const at = (a, b) => lattice[(((a + n) % n) * 57 + ((b + n) % n) * 131 + seed * 977) % 4096];
+    return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy;
+  };
+  const cloud = (u, v, n, seed) => noise(u, v, n, seed) * 0.55 + noise(u, v, n * 2, seed + 1) * 0.3 + noise(u, v, n * 4, seed + 2) * 0.15;
+  const ramp = [[17, 20, 25], [62, 69, 78], [104, 112, 121], [151, 158, 163], [222, 226, 226]];
+  for (let y = 0; y < p.h; y++) {
+    for (let x = 0; x < p.w; x++) {
+      const i = (y * p.w + x) * 4;
+      const [u, v] = [x / p.w, y / p.h];
+      const light = Math.sqrt((0.3 * p.data[i] + 0.59 * p.data[i + 1] + 0.11 * p.data[i + 2]) / 255);
+      const grain = noise(u, v, 256, 5) - 0.5;
+      let t = 0.06 + light * 0.92 + grain * 0.2;
+      // Трещины ломаные: их путь сбивает мелкий шум и рисунок самого камня.
+      const crack = Math.abs(cloud(u, v, 6, 11) + (noise(u, v, 48, 3) - 0.5) * 0.07 + (light - 0.5) * 0.12 - 0.5);
+      t *= 0.55 + 0.45 * Math.min(1, crack * 110);
+      t = 0.5 + (t - 0.42) * 1.35;
+      const c = pick(ramp, t);
+      const vein = Math.max(0, 1 - Math.abs(cloud(u, v, 4, 31) + (noise(u, v, 40, 9) - 0.5) * 0.08 - 0.5) * 60) * Math.min(1, Math.max(0, cloud(u, v, 3, 47) * 5 - 2.2));
+      const green = [70, 142, 118];
+      const mica = lattice[(x * 7 + y * 389) % 4096] > 0.9985 ? 60 : 0;
+      for (let k = 0; k < 3; k++) p.data[i + k] = Math.min(255, c[k] * (1 - 0.6 * vein) + green[k] * 0.6 * vein * (0.4 + t) + mica);
+    }
+  }
+  await png(p).removeAlpha().toFile(`${STUB}/tex_granite.png`);
+}
 
 // Топка: тот же бункер из чёрного чугуна.
-for (const part of ['', '.back']) await sharp(`${CUT}/hopper${part}.png`).modulate({ saturation: 0.35, brightness: 0.72 }).toFile(`${STUB}/firebox${part}.png`);
-await sharp(`${CUT}/hopper.hole.png`).toFile(`${STUB}/firebox.hole.png`);
+if (part('firebox')) {
+  for (const side of ['', '.back']) await sharp(`${CUT}/hopper${side}.png`).modulate({ saturation: 0.35, brightness: 0.72 }).toFile(`${STUB}/firebox${side}.png`);
+  await sharp(`${CUT}/hopper.hole.png`).toFile(`${STUB}/firebox.hole.png`);
+}

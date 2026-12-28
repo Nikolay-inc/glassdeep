@@ -45,7 +45,7 @@ vec3 shade(vec3 c,vec3 n,Lit l,vec3 e,float ao,float gloss,float power){
 }
 `;
 
-/** Клетки → сглаженное поле: R порода, G гранит и бетон, B материал. Две точки на клетку. */
+/** Клетки → сглаженное поле: R порода, G гранитные плиты и твёрдые пласты, B материал. Две точки на клетку. */
 export const FIELD = `
 precision highp float;
 uniform sampler2D cells;
@@ -57,7 +57,7 @@ void main(){
     vec2 q=floor(p)+vec2(float(x),float(y))+.5;vec2 r=abs(q-p);
     vec2 d=max(vec2(0.),2.4-r);float k=d.x*d.y;vec2 e=max(vec2(0.),1.6-r);float t=e.x*e.y;
     float v=texture2D(cells,q/N).r*255.;
-    s+=k*step(.5,v)*vec2(step(v,3.5),step(v,1.5));w+=k;m+=t*step(31.5,v);u+=t;
+    s+=k*step(.5,v)*step(v,3.5)*vec2(1.,step(2.5,v));w+=k;m+=t*step(31.5,v);u+=t;
   }
   gl_FragColor=vec4(s/w,m/u,1.);
 }`;
@@ -113,7 +113,11 @@ void main(){
 export const TERRAIN = `${HEAD}${SPACE}${LIT}
 uniform sampler2D rockA;uniform sampler2D rockAN;
 uniform sampler2D rockB;uniform sampler2D rockBN;
+uniform sampler2D rockC;uniform sampler2D rockCN;
 uniform sampler2D wall;
+uniform vec2 sizeC;
+/** Твёрдый камень: есть ли он в кадре и его оттенок. */
+uniform vec4 hard;
 uniform vec2 sizeA;uniform vec2 sizeB;uniform vec2 sizeW;
 /** Пласт бурого камня в глине: верхняя и нижняя строка. */
 uniform vec2 layer;
@@ -145,6 +149,12 @@ void main(){
   vec2 w=bend(p);
   vec4 f=fieldAt(p+w);
   float edge=4.*f.r*(1.-f.r);
+  // Плита гранита или твёрдый пласт: холодный камень с трещиной по границе. Киркой его не взять, это должно быть видно.
+  float tough=0.;
+  if(hard.x>.5){
+    tough=smoothstep(.36,.60,f.g/max(.03,f.r)+(nr.b-.5)*.35);
+    nr=mix(nr,texture2D(rockCN,p/sizeC),tough);
+  }
   // Простой уровень обходится тем рельефом, что уже прочитан.
   float chip=nr.b;
   if(normals>.5)chip=mix(texture2D(rockAN,p/sizeA,2.6).b,texture2D(rockBN,p/sizeB,2.6).b,z);
@@ -156,6 +166,10 @@ void main(){
   // Крупные пятна сбивают повтор текстуры.
   float patches=.62+.42*big.b+.36*big2.b;
   rock*=patches*mix(vec3(1.05,.98,.92),vec3(.95,1.,1.04),big2.b);
+  if(hard.x>.5){
+    vec3 rc=sq(texture2D(rockC,p/sizeC).rgb)*hard.yzw*(.75+.5*big2.b);
+    rock=mix(rock,rc,tough)*(1.-2.6*tough*(1.-tough));
+  }
   vec2 g=vec2(fieldAt(p+w+vec2(.8,0.)).r-fieldAt(p+w-vec2(.8,0.)).r,fieldAt(p+w+vec2(0.,.8)).r-fieldAt(p+w-vec2(0.,.8)).r);
   vec3 col;
   if(s>.5){
@@ -164,7 +178,7 @@ void main(){
     vec3 n=normalize(vec3(t-g*rim*1.7,.95));
     float fresh=smoothstep(.86,.54,s)*(.35+.9*nr.b);
     rock=mix(rock,rock*1.55+vec3(.035,.028,.022),fresh*.75);
-    col=shade(rock,n,l,l.e,1.-.25*(1.-nr.b),.05+.10*nr.b*nr.b+.10*z,14.);
+    col=shade(rock,n,l,l.e,1.-.25*(1.-nr.b),.05+.10*nr.b*nr.b+.10*z+.30*tough*nr.b,14.);
   }else{
     // Смотрим вглубь хода: камера в центре экрана, поэтому на краях видны боковые стенки.
     vec2 c=V.xy+V.zw*vec2(.5,.42);vec2 deep=(c-p)/vec2(90.,120.)*vec2(5.2,5.)+vec2(0.,-2.2);
@@ -301,7 +315,7 @@ export const THING = `${HEAD}${SPACE}${LIT}${GLOWING}
 varying vec2 uv;varying vec2 p;
 uniform sampler2D tex;uniform sampler2D texN;
 uniform vec4 tint;
-/** x — рельеф, y — блеск, z — 1 за породой, 2 вмурован в неё, w — сколько своего света у ярких мест; меньше нуля — огонь погас. */
+/** x — рельеф, y — блеск, z — 1 за породой, 2 вмурован в неё, 3 вмурован и надколот взрывом, w — сколько своего света у ярких мест; меньше нуля — огонь погас. */
 uniform vec4 look;
 uniform float flip;
 uniform float heat;
@@ -322,6 +336,7 @@ void main(){
     float full=0.;for(int i=0;i<8;i++){float a=float(i)*.785;vec2 o=vec2(cos(a),sin(a));vec2 q=uv+o*.075;full+=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.)*texture2D(tex,q).a*.125;}
     float r=texture2D(wallN,p/33.,4.2).b*.6+texture2D(wallN,p/83.,3.).b*.4;
     cover=smoothstep(-.02,.04,full-.60-(r-.5)*1.25);ao*=mix(.35,1.,smoothstep(.55,1.,full));
+    if(look.z>2.5)cover*=smoothstep(.42,.56,fieldAt(p+bend(p)).r);
   }
   else if(look.z>.5){vec2 q=p+bend(p);float r=fieldAt(q).r;cover=1.-smoothstep(.42,.5,r);ao=mix(.75,.2,smoothstep(.2,.85,wideAt(p).r));e*=.25+l.wall*1.3;}
   vec3 col=shade(a,n,l,e,ao,look.y*(.3+m.b),18.);
