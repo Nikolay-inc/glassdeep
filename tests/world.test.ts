@@ -235,3 +235,18 @@ describe('сохранение', () => {
     expect(() => World.load(d)).toThrow();
   });
 });
+
+it('счёт осыпи по материалам нужен только звуку и мир не меняет', () => {
+  const [a, b] = [new World(), new World()];
+  const s = a.here.plan.deposits[0];
+  for (const w of [a, b]) w.dig(s.cx, s.cy, s.cx, s.cy + 60);
+  let sum = 0;
+  for (let i = 0; i < 240; i++) {
+    a.tick();
+    b.tick();
+    sum += a.stirred().reduce((x, y) => x + y);
+  }
+  expect(sum).toBeGreaterThan(100);
+  expect(a.stirred().every((n) => n === 0)).toBe(true);
+  expect(a.hash()).toBe(b.hash());
+});

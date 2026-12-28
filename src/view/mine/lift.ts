@@ -24,6 +24,8 @@ export class Lift {
   cargo: Cargo[] = [];
   /** Клеть доехала до поверхности со слитками. */
   arrived: () => void = () => undefined;
+  /** Скорость, клеток в секунду. */
+  speed = 0;
   private v = 0;
   private sending = false;
   private wait = 0;
@@ -52,6 +54,12 @@ export class Lift {
 
   /** goal — где клети стоять: у плавильни участка, под копром или под пальцем. */
   update(goal: number | null, held: number | null, dt: number): void {
+    const from = this.y;
+    this.move(goal, held, dt);
+    this.speed = dt > 0 ? (this.y - from) / dt : 0;
+  }
+
+  private move(goal: number | null, held: number | null, dt: number): void {
     if (this.wait > 0) {
       this.wait -= dt;
       if (this.wait <= 0) this.cargo = [];

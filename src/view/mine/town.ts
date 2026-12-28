@@ -104,6 +104,11 @@ export class Town {
     this.train = { ...this.train, to: 1, wait: TRAIN.leave + TRAIN.pause };
   }
 
+  /** 1 — глубокая ночь. */
+  get dark(): number {
+    return this.night;
+  }
+
   get busy(): boolean {
     return this.raising.size > 0;
   }

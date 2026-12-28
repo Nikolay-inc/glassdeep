@@ -3,7 +3,7 @@ import { CAVE, FALL_SWEEP, HOPPER_TOP, ROWS, SPOILED, type MineEvent, type Point
 import { BLAST } from '../core/devices';
 import { FINDS } from '../core/finds';
 import { DIRT, EMPTY, HARD, LOOSE, STEPS_PER_SECOND, STONE, W } from '../core/sand';
-import type { World } from '../core/world';
+import { METRES, type World } from '../core/world';
 import { DRIFT_PRIZE, type Loot } from '../core/rewards';
 import { since, today } from '../storage';
 import type { Art, Pictures } from './art';
@@ -14,6 +14,7 @@ import { Chest } from './mine/chest';
 import { items } from './mine/dom';
 import { Fx } from './mine/fx';
 import { Guide } from './mine/guide';
+import { buzz } from './mine/haptic';
 import { CABIN, Lift } from './mine/lift';
 import { MineMap } from './mine/map';
 import { Museum } from './mine/museum';
@@ -93,6 +94,9 @@ export class MineScene extends Phaser.Scene {
   private guide!: Guide;
   /** Первый дом построен: через сколько секунд спускаться обратно. */
   private descend = 0;
+  /** Струя каждого материала для звука и шаг, на котором её считали. */
+  private flow: number[] = [];
+  private heardAt = 0;
   private counters = { since: 0, frames: 0, sim: 0, draw: 0, worst: 0 };
 
   constructor(private readonly start: Start) {
@@ -108,6 +112,7 @@ export class MineScene extends Phaser.Scene {
     this.view = new Camera(world);
     this.town = new Town(world, (n) => art.has(n));
     this.town.knock = () => this.audio.hammer();
+    this.lift.arrived = () => this.audio.dock();
     this.resize();
     this.view.jump(this.start.cy ?? this.view.frame(world.current));
     const renderer = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
@@ -163,6 +168,7 @@ export class MineScene extends Phaser.Scene {
     this.chest = new Chest(world, art, () => {
       this.audio.find();
       this.audio.coins();
+      buzz('prize');
       this.save(true);
     });
     this.tools = new Tools(world, art, {
@@ -268,6 +274,7 @@ export class MineScene extends Phaser.Scene {
 
   private dig(x0: number, y0: number, x1: number, y1: number): void {
     const n = this.world.dig(x0, y0, x1, y1);
+    const pan = this.pan(x1);
     const [dx, dy] = [x1 - x0, y1 - y0];
     const d = Math.hypot(dx, dy);
     const l = this.lamp;
@@ -277,12 +284,18 @@ export class MineScene extends Phaser.Scene {
     }
     if (n > 0) {
       this.fx.dig(x1, y1, n);
-      this.audio.dig(n);
+      this.audio.dig(n, pan);
       this.shake = Math.min(1, this.shake + n * 0.006);
     } else if (d > 0.4 && this.world.here.phase === 'play' && (this.cell(x1, y1) === STONE || this.cell(x1, y1) === HARD) && y1 % ROWS < CAVE) {
       this.fx.strike(x1 - (dx / d) * 2, y1 - (dy / d) * 2);
-      this.audio.stone();
+      this.audio.stone(pan);
+      buzz('stone');
     }
+  }
+
+  /** Где звук слева направо: у края экрана он почти весь в одном ухе. */
+  private pan(x: number): number {
+    return Math.max(-0.8, Math.min(0.8, ((x - this.view.left) / W - 0.5) * 1.6));
   }
 
   /** Монеты в кошелёк: x и y — откуда взлетает прибавка, в долях ширины экрана. */
@@ -489,7 +502,19 @@ export class MineScene extends Phaser.Scene {
       if (s.phase === 'fail' && s.reason === 'spoiled') for (const h of s.hoppers) if (h.bad > h.need * SPOILED && Math.random() < 0.4) this.fx.fume(h.cx + Math.random() * 20 - 10, i * ROWS + HOPPER_TOP + 12);
     }
     const s = world.section(view.focus)!;
-    this.audio.update(world.moved / 90, s.phase === 'fall' ? 1 - s.t / FALL_SWEEP / 1.4 : s.phase === 'fail' ? 0.25 : 0, s.phase === 'melt' ? 1 : (smelters.get(s.index)?.fire ?? 0) * 0.12);
+    // Шум струи — это куски, сдвинувшиеся с прошлого кадра. Кадр без шагов ничего не меняет.
+    const steps = world.step - this.heardAt;
+    this.heardAt = world.step;
+    if (steps > 0) this.flow = world.stirred().map((n, i) => (this.flow[i] ?? 0) * 0.6 + (n / steps / 90) * 0.4);
+    this.audio.update({
+      flow: this.flow,
+      rumble: s.phase === 'fall' ? 1 - s.t / FALL_SWEEP / 1.4 : s.phase === 'fail' ? 0.25 : 0,
+      roar: s.phase === 'melt' ? 1 : (smelters.get(s.index)?.fire ?? 0) * 0.12,
+      metres: (Math.max(0, view.cy) * METRES) / ROWS,
+      town: Math.max(0, Math.min(1, (view.frame(0) - view.cy) / (view.frame(0) - view.town))),
+      night: this.town.dark,
+      lift: lift.speed,
+    });
     lift.update(view.inTown ? null : lift.dock(this.leaving?.section ?? view.focus), this.controls.held, dt);
   }
 
@@ -521,7 +546,8 @@ export class MineScene extends Phaser.Scene {
   private readonly size = (name: string): readonly [number, number] => (this.start.art.has(name) ? this.start.art.cells(name) : [12, 12]);
 
   private explode(x: number, y: number): void {
-    this.audio.blast();
+    this.audio.blast(this.pan(x));
+    buzz('blast');
     this.fx.blast(x, y, BLAST);
     this.shake = 3.2;
     this.flash = { x, y, t: 0 };
@@ -532,30 +558,41 @@ export class MineScene extends Phaser.Scene {
     const y0 = e.section * ROWS;
     this.guide.on(e);
     if (e.type === 'fall' || e.type === 'melt' || e.type === 'fail') this.controls.cancel();
+    if (e.type === 'fall') {
+      this.audio.fall();
+      buzz('fall');
+    }
+    if (e.type === 'melt') {
+      this.audio.melt();
+      buzz('melt');
+    }
     if (e.type === 'full') {
       const h = s.hoppers[e.hopper];
-      this.audio.full(h.takes === 'coal');
+      this.audio.full(h.takes === 'coal', this.pan(h.cx));
+      buzz('full');
       for (let i = 0; i < 14; i++) this.fx.ember(h.cx + Math.random() * 40 - 20, y0 + h.line + Math.random() * 6);
     }
     if (e.type === 'gate' || e.type === 'fuse' || e.type === 'blast') {
       const d = s.plan.devices![e.device];
       const y = y0 + d.y;
       if (e.type === 'gate') {
-        this.audio.gate(!!s.devices[e.device]);
+        this.audio.gate(!!s.devices[e.device], this.pan(d.cx));
+        buzz('tap');
         this.shake = Math.max(this.shake, 0.35);
         for (const dx of [-6, 0, 6]) this.fx.puff(d.cx + dx, y + 3, 5, 0.2);
-      } else if (e.type === 'fuse') this.audio.fuse();
+      } else if (e.type === 'fuse') this.audio.fuse(this.pan(d.cx));
       else this.explode(d.cx, y);
     }
     if (e.type === 'shore') {
       this.audio.hammer();
       for (const dx of [-8, 0, 8]) this.fx.puff(e.x + dx, y0 + e.y, 5, 0.25);
     }
-    if (e.type === 'lit') this.audio.fuse();
+    if (e.type === 'lit') this.audio.fuse(this.pan(e.x));
     if (e.type === 'boom') this.explode(e.x, y0 + e.y);
     if (e.type === 'find') {
       const { cx, cy } = s.plan.find!;
       this.audio.find();
+      buzz('prize');
       this.hud.found(e.of, FINDS.get(e.of)!);
       for (let i = 0; i < 16; i++) this.fx.ember(cx + Math.random() * 12 - 6, y0 + cy + Math.random() * 12 - 6);
       this.loot = { name: e.of, x: cx + 0.5, y: y0 + cy + 0.5, t: 0 };

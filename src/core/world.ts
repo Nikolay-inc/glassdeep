@@ -151,6 +151,16 @@ export class World {
     return this.live.reduce((n, s) => n + s.grid.moved, 0);
   }
 
+  /** Сколько кусков каждого материала сдвинулось с прошлого вопроса. Нужно звуку. */
+  stirred(): number[] {
+    const sum = [0, 0, 0, 0, 0];
+    for (const s of this.live) {
+      sum.forEach((_, i) => (sum[i] += s.grid.stir[i + 1]));
+      s.grid.stir.fill(0);
+    }
+    return sum;
+  }
+
   tick(): void {
     this.step++;
     for (const s of this.live) s.tick();
