@@ -6,7 +6,7 @@
 import { dice } from './bots';
 import { BEAM, BLAST, HATCH, POCKET, SPLIT, type Device } from './devices';
 import { PARTS, type Load, type Material } from './materials';
-import { CAVE, SHAFT, depositShapes, type Plan, type Point, type Step } from './mine';
+import { CAVE, SHAFT, depositShapes, isSlab, type Plan, type Point, type Step } from './mine';
 
 export interface Recipe {
   /** Что плавим, кроме угля для топки: по бункеру на каждое. */
@@ -56,6 +56,7 @@ const ofBox = (x0: number, x1: number, y0: number, y1: number): Block => (x, y) 
   const [dx, dy] = [Math.max(x0 - x, x - x1, 0), Math.max(y0 - y, y - y1, 0)];
   return Math.sqrt(dx * dx + dy * dy);
 };
+const ofStone = (b: { cx: number; cy: number; rx: number; ry: number }): Block => (isSlab(b) ? ofBox(b.cx - b.rx, b.cx + b.rx, b.cy - b.ry, b.cy + b.ry) : ofEllipse(b));
 const ofLine = (pts: readonly Point[]): Block => (x, y) => {
   let best = 1e9;
   for (let i = 1; i < pts.length; i++) {
@@ -328,7 +329,7 @@ export function sketch(recipe: Recipe, seed: number): Plan | null {
         ends.set(job, [cx, y + BEAM + 3]);
       } else {
         const slab = { cx: cx + range(-6, 6), cy: y + range(-1, 1), rx: range(27, 38), ry: range(10, 12) };
-        const block = ofEllipse(slab);
+        const block = ofStone(slab);
         if (slab.cx - slab.rx < -4 || slab.cx + slab.rx > SHAFT + 2 || !free(block, [slab.cx - slab.rx, slab.cx + slab.rx, slab.cy - slab.ry, slab.cy + slab.ry])) continue;
         boulders.push(slab);
         devices.push({ kind: 'charge', cx, y });
@@ -408,7 +409,7 @@ export function blocked(plan: Plan): number {
       if (Math.abs(h.cx - x0) > (CAVE - y0) * 0.95) return true;
       for (let k = 0; k <= 40; k++) {
         const [x, y] = [x0 + ((h.cx - x0) * k) / 40, y0 + ((CAVE - y0) * k) / 40];
-        if (plan.boulders.some((b) => ofEllipse(b)(x, y) < 0) || shapes.some((s, j) => j !== i && ofRows(s)(x, y) < 4)) return true;
+        if (plan.boulders.some((b) => ofStone(b)(x, y) <= 0) || shapes.some((s, j) => j !== i && ofRows(s)(x, y) < 4)) return true;
         if (plan.devices?.some((q) => q.kind === 'gate' && ofBox(q.from, q.to, q.y, q.y + BEAM)(x, y) <= 0 && Math.abs(x - q.cx) > HATCH)) return true;
         if (plan.bands?.some((b) => Math.abs(y - b.y) < b.h / 2) && !plan.devices?.some((q) => q.kind === 'charge' && Math.abs(q.cx - x) < BLAST - 4)) return true;
       }

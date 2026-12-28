@@ -171,6 +171,18 @@ export class World {
     };
   }
 
+  /** Новый мир сразу с участка n, считая с нуля. Верхние будто уже пройдены. Для стенда и тестов. */
+  static at(n: number, plans?: (i: number) => Plan | null): World {
+    const w = new World(plans);
+    for (let i = 0; i < n && w.section(i + 1); i++) {
+      w.section(i)!.won = true;
+      w.current = i + 1;
+    }
+    w.deep = w.current * ROWS;
+    w.awake = [w.current, w.current];
+    return w;
+  }
+
   /** Восстанавливает мир. Чужой или битый файл — ошибка, вызывающий начинает мир заново. */
   static load(d: SavedWorld, plans?: (i: number) => Plan | null): World {
     if (d?.v !== 2 || !d.sections?.length) throw new Error('Неизвестный формат мира');

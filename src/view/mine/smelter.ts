@@ -1,9 +1,10 @@
 import { SPENT } from '../../core/devices';
-import { FURNACE_TOP, HOPPER_TOP, MELT, ROWS, SHAFT, CLEAN, SPOILED, type MineSection } from '../../core/mine';
+import { isSlab, FURNACE_TOP, HOPPER_TOP, MELT, ROWS, SHAFT, CLEAN, SPOILED, type MineSection } from '../../core/mine';
+import type { Load, Material } from '../../core/materials';
 import { STEPS_PER_SECOND } from '../../core/sand';
 import type { Fx } from './fx';
 import { CABIN, type Lift } from './lift';
-import { isSlab, type Lamp, type Metal, type Thing } from './renderer';
+import type { Lamp, Metal, Thing } from './renderer';
 import { rig } from './rig';
 
 const clamp = (v: number): number => Math.max(0, Math.min(1, v));
@@ -17,6 +18,11 @@ const MOULD = { x: 60, y: 256, w: 36, h: 13.4 } as const;
 const SPOUT = { x: 69.5, y: 241.5, w: 17, h: 17 } as const;
 const CART = { x: 105, y: 250.3, w: 18.6, h: 21.2 } as const;
 const HOPPER = { w: 57, h: 47 } as const;
+
+/** Что лежит образцом в пустом бункере. Для стали снизу уголь, сверху железо: в таком порядке их и сыпать. */
+const sample = (takes: Load, n: number): Material => (takes === 'steel' ? (n === 1 ? 'coal' : 'iron') : takes);
+/** Образцы в тени: на настоящую засыпку не похожи. */
+const DIM: Record<Material, NonNullable<Thing['tint']>> = { coal: [0.26, 0.28, 0.34, 1], quartz: [0.36, 0.35, 0.34, 1], iron: [0.6, 0.6, 0.62, 1], copper: [0.5, 0.52, 0.52, 1], gold: [0.5, 0.5, 0.5, 1] };
 
 /** Качание пламени: у каждой лампы своё. */
 export const flicker = (time: number, n: number): number =>
@@ -75,10 +81,9 @@ export class Smelter {
     for (const h of s.hoppers) this.fixed.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0, tint: [0.72, 0.66, 0.6, 1] });
     // Три куска на задней стенке пустого бункера: сразу видно, что сюда сыпать. Материал их засыпает.
     for (const h of s.hoppers) {
-      const tint: Thing['tint'] = h.takes === 'coal' ? [0.26, 0.28, 0.34, 1] : h.takes === 'quartz' ? [0.36, 0.35, 0.34, 1] : [0.6, 0.6, 0.62, 1];
-      for (const [n, dx, dy, size] of [[2, -8.4, 13, 11], [3, 8.2, 13.4, 11], [1, 0, 19.5, 13]] as const) {
+            for (const [n, dx, dy, size] of [[2, -8.4, 13, 11], [3, 8.2, 13.4, 11], [1, 0, 19.5, 13]] as const) {
         this.fixed.push({ name: 'shadow', x: h.cx + dx - size * 0.75, y: HOPPER_TOP + dy - size * 0.68, w: size * 1.5, h: size * 1.5 });
-        this.fixed.push({ name: `lump_${h.takes}_${n}`, x: h.cx + dx - size / 2, y: HOPPER_TOP + dy - size / 2, w: size, h: size, tint, relief: 0.8, gloss: 0.1 });
+        this.fixed.push({ name: `lump_${sample(h.takes, n)}_${n}`, x: h.cx + dx - size / 2, y: HOPPER_TOP + dy - size / 2, w: size, h: size, tint: DIM[sample(h.takes, n)], relief: 0.8, gloss: 0.1 });
       }
     }
   }
@@ -168,7 +173,9 @@ export class Smelter {
       this.front.push({ name: 'mark', x: h.cx + half - 0.6, y, w: 6, h: 1.8, part: [1, 0, -1, 1], tint: shine, gloss: 1.2, glow });
       // Значок материала на бляхе у дна.
       this.front.push({ name: 'badge', x: h.cx - 5, y: 229.2, w: 10, h: 10, gloss: 0.9 });
-      this.front.push({ name: `lump_${h.takes}_1`, x: h.cx - 3, y: 231.2, w: 6, h: 6, tint: [1.7, 1.7, 1.7, 1], gloss: 0.5 });
+      if (h.takes === 'steel') {
+        this.front.push({ name: 'lump_iron_1', x: h.cx - 4, y: 230.6, w: 5, h: 5, tint: [1.7, 1.7, 1.7, 1], gloss: 0.5 }, { name: 'lump_coal_1', x: h.cx - 0.6, y: 233.2, w: 4.6, h: 4.6, tint: [1.7, 1.7, 1.7, 1], gloss: 0.5 });
+      } else this.front.push({ name: `lump_${h.takes}_1`, x: h.cx - 3, y: 231.2, w: 6, h: 6, tint: [1.7, 1.7, 1.7, 1], gloss: 0.5 });
     }
     for (const x of this.posts) this.front.push({ name: 'lantern', x: x - 3.2, y: 186.4, w: 6.4, h: 17, tint: [1.2, 1.15, 1.1, 1], gloss: 0.7, glow: 3 });
     for (const [x, y] of [[SHAFT - 4, this.wall.right], [5, this.wall.left]] as const) this.front.push({ name: 'lantern', x: x - 2.5, y: y - 1.4, w: 4.9, h: 13, tint: [1.2, 1.15, 1.1, 1], gloss: 0.7, glow: 3 });

@@ -116,8 +116,10 @@ uniform sampler2D rockB;uniform sampler2D rockBN;
 uniform sampler2D rockC;uniform sampler2D rockCN;
 uniform sampler2D wall;
 uniform vec2 sizeC;
-/** Твёрдый камень: есть ли он в кадре и его оттенок. */
-uniform vec4 hard;
+/** Твёрдый камень: есть ли он в кадре и с какой строки он чёрный, а не серый. */
+uniform vec2 hard;
+/** 1 — глубже второй зоны: A теперь бурый камень, B — гранит. */
+uniform float deep;
 uniform vec2 sizeA;uniform vec2 sizeB;uniform vec2 sizeW;
 /** Пласт бурого камня в глине: верхняя и нижняя строка. */
 uniform vec2 layer;
@@ -146,6 +148,8 @@ void main(){
   // Породы переходят друг в друга языками: где выше рельеф, та и сверху.
   float z=clamp(min(p.y-layer.x,layer.y-p.y)/34.+.5+(big.b-.5)*1.5+(nb.b-na.b)*.55,0.,1.);z=smoothstep(.36,.64,z);
   vec4 nr=mix(na,nb,z);
+  // Насколько порода вокруг — камень, а не глина.
+  float stone=max(z,deep);
   vec2 w=bend(p);
   vec4 f=fieldAt(p+w);
   float edge=4.*f.r*(1.-f.r);
@@ -162,40 +166,45 @@ void main(){
   Lit l=litAt(uv);
   vec3 ra=texture2D(rockA,p/sizeA).rgb,rb=texture2D(rockB,p/sizeB).rgb;
   if(normals>.5){ra=mix(ra,texture2D(rockA,p/sizeA+MOVE).rgb,ma);rb=mix(rb,texture2D(rockB,p/sizeB+MOVE).rgb,mb);}
-  vec3 rock=sq(mix(ra,rb,z));
+  // Гранит светлый, а шахта на девятистах метрах должна оставаться тёмной.
+  vec3 rock=sq(mix(ra,rb*mix(vec3(1.),vec3(.79,.77,.76),deep),z));
   // Крупные пятна сбивают повтор текстуры.
   float patches=.62+.42*big.b+.36*big2.b;
   rock*=patches*mix(vec3(1.05,.98,.92),vec3(.95,1.,1.04),big2.b);
   if(hard.x>.5){
-    vec3 rc=sq(texture2D(rockC,p/sizeC).rgb)*hard.yzw*(.75+.5*big2.b);
+    // В буром камне плита серая, а в граните твёрдый пласт почти чёрный и блестит: спутать их с породой нельзя.
+    vec3 rc=sq(texture2D(rockC,p/sizeC).rgb)*mix(vec3(.86,.80,.74),vec3(.17,.18,.23),step(hard.y,p.y))*(.75+.5*big2.b);
     rock=mix(rock,rc,tough)*(1.-2.6*tough*(1.-tough));
   }
-  vec2 g=vec2(fieldAt(p+w+vec2(.8,0.)).r-fieldAt(p+w-vec2(.8,0.)).r,fieldAt(p+w+vec2(0.,.8)).r-fieldAt(p+w-vec2(0.,.8)).r);
+  vec4 gx=fieldAt(p+w+vec2(.8,0.))-fieldAt(p+w-vec2(.8,0.)),gy=fieldAt(p+w+vec2(0.,.8))-fieldAt(p+w-vec2(0.,.8));
+  vec2 g=vec2(gx.r,gy.r);
   vec3 col;
   if(s>.5){
     vec2 t=(nr.rg*2.-1.)*.85;
     float rim=smoothstep(.98,.55,s);
-    vec3 n=normalize(vec3(t-g*rim*1.7,.95));
+    // Плита чуть выступает из породы: у неё скруглённая кромка.
+    vec3 n=normalize(vec3(t*(1.+.5*tough)-g*rim*1.7-vec2(gx.g,gy.g)*1.5*hard.x*step(.9,f.r),.95));
     float fresh=smoothstep(.86,.54,s)*(.35+.9*nr.b);
     rock=mix(rock,rock*1.55+vec3(.035,.028,.022),fresh*.75);
-    col=shade(rock,n,l,l.e,1.-.25*(1.-nr.b),.05+.10*nr.b*nr.b+.10*z+.30*tough*nr.b,14.);
+    col=shade(rock,n,l,l.e,1.-.25*(1.-nr.b),.05+.10*nr.b*nr.b+.10*stone+.30*tough*nr.b,14.);
   }else{
     // Смотрим вглубь хода: камера в центре экрана, поэтому на краях видны боковые стенки.
-    vec2 c=V.xy+V.zw*vec2(.5,.42);vec2 deep=(c-p)/vec2(90.,120.)*vec2(5.2,5.)+vec2(0.,-2.2);
+    vec2 c=V.xy+V.zw*vec2(.5,.42);vec2 inward=(c-p)/vec2(90.,120.)*vec2(5.2,5.)+vec2(0.,-2.2);
     float hit=0.;vec2 q=p;
     for(int i=1;i<=6;i++){
-      float k=float(i)/6.;vec2 o=p+w+deep*k;float v=fieldAt(o).r;v+=(chip-.5)*.7*4.*v*(1.-v);
+      float k=float(i)/6.;vec2 o=p+w+inward*k;float v=fieldAt(o).r;v+=(chip-.5)*.7*4.*v*(1.-v);
       if(v>.5){hit=k-.08;q=o;break;}
     }
     float near=wideAt(p).r;
     if(hit>0.){
       vec2 g2=vec2(fieldAt(q+vec2(1.,0.)).r-fieldAt(q-vec2(1.,0.)).r,fieldAt(q+vec2(0.,1.)).r-fieldAt(q-vec2(0.,1.)).r);
       vec3 n=normalize(vec3(-normalize(g2+1e-4)+(nr.rg*2.-1.)*.9,.42));
-      vec3 side=sq(texture2D(rockB,(p*vec2(.8,1.)+deep*hit*3.)/sizeB+.21).rgb);side=mix(mix(side,rock,.55),side,z)*mix(1.25,.5,hit);
+      vec2 at=p*vec2(.8,1.)+inward*hit*3.;
+      vec3 side=sq(deep>.5?mix(texture2D(rockA,at/sizeA+.21).rgb,texture2D(rockB,at/sizeB+.21).rgb,z):texture2D(rockB,at/sizeB+.21).rgb);side=mix(mix(side,rock,.55),side,stone)*mix(1.25,.5,hit);
       col=shade(side,n,l,l.e*mix(.95,.3+l.wall,hit),mix(.95,.42,hit),.10,12.);
     }else{
-      vec2 b=p+deep*1.5;vec4 nw=texture2D(wallN,b/sizeW);
-      vec3 back=sq(texture2D(wall,b/sizeW).rgb)*mix(vec3(.62,.50,.42),vec3(.52,.50,.50),z)*(.7+.6*big2.b);
+      vec2 b=p+inward*1.5;vec4 nw=texture2D(wallN,b/sizeW);
+      vec3 back=sq(texture2D(wall,b/sizeW).rgb)*mix(vec3(.62,.50,.42),vec3(.52,.50,.50),stone)*mix(vec3(1.),vec3(.82,.95,1.12),z*deep)*(.7+.6*big2.b);
       vec3 n=normalize(vec3((nw.rg*2.-1.)*1.05,.9));
       float ao=mix(1.,.16,smoothstep(.12,.86,near+f.r*.35));
       col=shade(back,n,l,l.e*l.wall*2.*mix(ao,1.,.35),ao*.62,.08,18.);

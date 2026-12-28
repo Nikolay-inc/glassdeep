@@ -1,5 +1,5 @@
 import { LUMP_SHADE, MATERIALS, shadeOf } from '../../core/materials';
-import { ROWS, type MineSection } from '../../core/mine';
+import { ROWS, isSlab, type MineSection } from '../../core/mine';
 import { DIRT, EMPTY, HARD, LOOSE, STONE, W, WALL } from '../../core/sand';
 import type { Art } from '../art';
 import { Assets, SHEET, type Surface } from './assets';
@@ -8,6 +8,7 @@ import type { Fx } from './fx';
 import { Gl, type Program, type Target, type Uniforms } from './gl';
 import { QUALITY, type Quality } from './quality';
 import * as S from './shaders';
+import { GRANITE, type Strata } from './strata';
 
 export interface View {
   left: number;
@@ -83,8 +84,8 @@ export interface Frame {
   metal: Metal[];
   /** Дрожание воздуха: строка, размах, сила. */
   shimmer: readonly [number, number, number];
-  /** Пласт бурого камня рядом с экраном: верхняя и нижняя строка. */
-  layer: readonly [number, number];
+  /** Породы вокруг экрана. */
+  strata: Strata;
   shake: readonly [number, number];
   fx: Fx;
   /** Снимок для «Всей шахты»: углы не темнеют, иначе между участками видны полосы. */
@@ -97,8 +98,6 @@ const [COLS, LINES] = [W / BW, ROWS / BH];
 
 /** Твёрдый камень в том, что видит шейдер. */
 const TOUGH = 3;
-/** Плоская гранитная плита: рисуется самой породой, а не картинкой валуна. */
-export const isSlab = (b: { rx: number; ry: number }): boolean => b.rx / b.ry > 1.9;
 
 /** Место участка в окне поля: свои клетки, куски и блоки. */
 interface Slot {
@@ -305,8 +304,10 @@ export class MineRenderer {
     else if (bytes[k] === HARD) bytes[k] = TOUGH;
     for (const b of s.plan.boulders) {
       if (!isSlab(b)) continue;
-      const [y0, y1] = [Math.max(0, Math.floor(b.cy - b.ry)), Math.min(ROWS, Math.ceil(b.cy + b.ry))];
-      for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) if (bytes[y * W + x] === STONE && ((x + 0.5 - b.cx) / b.rx) ** 2 + ((y + 0.5 - b.cy) / b.ry) ** 2 < 1) bytes[y * W + x] = TOUGH;
+      // Плиту рисует сама порода, а не картинка валуна: её пришлось бы растянуть втрое.
+      for (let y = Math.max(0, Math.floor(b.cy - b.ry)); y < b.cy + b.ry; y++) {
+        for (let x = Math.max(0, Math.floor(b.cx - b.rx)); x < Math.min(W, b.cx + b.rx); x++) if (bytes[y * W + x] === STONE) bytes[y * W + x] = TOUGH;
+      }
     }
   }
 
@@ -447,18 +448,20 @@ export class MineRenderer {
   private terrain(to: Target): void {
     const { g, assets } = this;
     const u = this.common(this.p.terrain, to);
-    const [a, b, w, c] = ['tex_clay', 'tex_rock', 'tex_wall', 'tex_granite'].map((n) => assets.tile(n));
+    const { deep, layer } = this.f.strata;
+    const [a, b, w, c] = [...(deep ? ['tex_rock', 'tex_granite'] : ['tex_clay', 'tex_rock']), 'tex_wall', 'tex_granite'].map((n) => assets.tile(n));
     this.surface(5, a, u.rockA, u.rockAN);
     this.surface(7, b, u.rockB, u.rockBN);
     g.bind(9, w.color, u.wall);
     this.surface(10, c, u.rockC, u.rockCN);
     g.gl.uniform2f(u.sizeC, c.w, c.h);
     const tough = this.slots.some(({ section: s }) => s && (s.plan.bands?.length || s.plan.boulders.some(isSlab)));
-    g.gl.uniform4f(u.hard, +tough, 1, 1, 1);
+    g.gl.uniform2f(u.hard, +tough, GRANITE);
+    g.gl.uniform1f(u.deep, +deep);
     g.gl.uniform2f(u.sizeA, a.w, a.h);
     g.gl.uniform2f(u.sizeB, b.w, b.h);
     g.gl.uniform2f(u.sizeW, w.w * 0.9, w.h * 0.9);
-    g.gl.uniform2f(u.layer, ...this.f.layer);
+    g.gl.uniform2f(u.layer, ...layer);
     g.gl.uniform1f(u.ground, this.f.ground);
     g.fill();
   }

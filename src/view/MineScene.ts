@@ -15,7 +15,7 @@ import { MineRenderer, type Frame, type Lamp, type Thing } from './mine/renderer
 import { LIGHTS } from './mine/shaders';
 import { INGOT, LOADED, Smelter, drawn, haul } from './mine/smelter';
 import { Sound } from './mine/sound';
-import { layerNear } from './mine/strata';
+import { strataNear } from './mine/strata';
 import { Switches } from './mine/switches';
 import { Town } from './mine/town';
 
@@ -429,7 +429,7 @@ export class MineScene extends Phaser.Scene {
     const lamps = [...shown.flatMap((m) => m.lamps), ...shaft.lamps, ...this.town.lamps];
     if (this.flash) {
       const b = (1 - this.flash.t / 0.5) ** 2;
-      lamps.push({ x: this.flash.x, y: this.flash.y, z: 14, radius: 130, face: 1, color: [14 * b, 9 * b, 4.5 * b] });
+      lamps.push({ x: this.flash.x, y: this.flash.y, z: 14, radius: 150, face: 1, color: [6 * b, 3.1 * b, 1.05 * b] });
     }
     return {
       time,
@@ -443,7 +443,7 @@ export class MineScene extends Phaser.Scene {
       ground: GROUND,
       town: top < GROUND + 4 ? this.town.things : [],
       shimmer: [0, 34, 0],
-      layer: layerNear(top + rows / 2),
+      strata: strataNear(top + rows / 2),
       shake: [Math.sin(time * 61) * this.shake * 0.5, Math.cos(time * 53) * this.shake * 0.5],
       fx: this.fx,
     };

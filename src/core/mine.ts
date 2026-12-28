@@ -46,6 +46,9 @@ export interface Plan {
   seed: number;
 }
 
+/** Плоский валун — это гранитная плита: такие ставят поперёк хода вместе с динамитом. */
+export const isSlab = (b: { rx: number; ry: number }): boolean => b.rx / b.ry > 1.9;
+
 export interface Hopper {
   cx: number;
   takes: Load;
@@ -166,11 +169,18 @@ export function build(plan: Plan): Built {
     }
   }
 
-  for (const { cx, cy, rx, ry } of plan.boulders) {
-    for (let y = 0; y < CAVE - 4; y++) {
-      for (let x = 0; x < SHAFT; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 < 1) g[y * W + x] = STONE;
+  plan.boulders.forEach((b, i) => {
+    const { cx, cy, rx, ry } = b;
+    const [a, c] = [ripple(plan.seed + 51 + i), ripple(plan.seed + 61 + i)];
+    for (let x = 0; x < SHAFT; x++) {
+      const t = (x + 0.5 - cx) / rx;
+      if (t * t >= 1) continue;
+      // Валун — эллипс, плита — обломок пласта с тупыми концами и неровными кромками.
+      const h = ry * Math.sqrt(1 - (isSlab(b) ? t * t * t * t : t * t));
+      const [up, down] = isSlab(b) ? [0.82 + 0.18 * a(x * 0.13), 0.82 + 0.18 * c(x * 0.13)] : [1, 1];
+      for (let y = 0; y < CAVE - 4; y++) if (y + 0.5 > cy - h * up && y + 0.5 < cy + h * down) g[y * W + x] = STONE;
     }
-  }
+  });
 
   plan.bands?.forEach(({ y, h }, i) => {
     const [a, b] = [ripple(plan.seed + 31 + i), ripple(plan.seed + 41 + i)];

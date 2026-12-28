@@ -57,11 +57,11 @@ function split(d: Device, side: number, { front }: Drawn): void {
 }
 
 function charge(s: MineSection, d: Device, left: number, time: number, dt: number, fx: Fx, { front, lamps }: Drawn): void {
-  front.push({ name: 'shadow', x: d.cx - 9, y: d.y - 9, w: 18, h: 20 });
+  front.push({ name: 'shadow', x: d.cx - 7.5, y: d.y - 8.5, w: 17, h: 20, tint: [1, 1, 1, 0.75] });
   front.push({ name: 'dynamite', x: d.cx - STICKS.w / 2, y: d.y - STICKS.h / 2, w: STICKS.w, h: STICKS.h, tint: [1.9, 1.7, 1.55, 1], relief: 0.6, gloss: 0.3 });
   if (!left) {
     const r = BLAST * (128 / 120);
-    front.push({ name: 'chalk', x: d.cx - r, y: d.y - r, w: r * 2, h: r * 2, tint: [0.75, 0.72, 0.66, 0.5], relief: 0, gloss: 0 });
+    front.push({ name: 'chalk', x: d.cx - r, y: d.y - r, w: r * 2, h: r * 2, tint: [0.95, 0.9, 0.8, 0.85], relief: 0, gloss: 0 });
     return;
   }
   // Фитиль догорает к запалу.

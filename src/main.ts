@@ -37,12 +37,15 @@ const config = (scene: Phaser.Scene): Phaser.Types.Core.GameConfig => ({
 async function begin(): Promise<void> {
   const lab = params.has('lab');
   document.body.classList.toggle('lab', lab);
-  const saved = lab ? null : loadWorld();
-  const world = saved?.world ?? new World(lab ? (i) => (i ? null : LAB_PLAN) : undefined);
+  // ?at=19 — посмотреть участок 19. Свой мир при этом не трогаем: ничего не читаем и не сохраняем.
+  const at = Number(params.get('at')) || 0;
+  const guest = lab || at > 0;
+  const saved = guest ? null : loadWorld();
+  const world = saved?.world ?? (lab ? new World((i) => (i ? null : LAB_PLAN)) : World.at(at - 1));
   // ?rec=1 — записывать ввод. Запись повторяется только с начала, поэтому на новом мире.
   if (params.has('rec') && !saved) world.record = [];
   const perf = params.get('perf') === '1';
-  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, save: (cy) => void (lab || saveWorld(world, cy)) });
+  const scene = new MineScene({ world, art: await loadArt(world.current), cy: saved?.cy ?? null, perf, lab, save: (cy) => void (guest || saveWorld(world, cy)) });
   const game = new Phaser.Game(config(scene));
   if (lab || perf || world.record) Object.assign(window, { glassdeep: { world, scene, game } });
 }
