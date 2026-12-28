@@ -1,6 +1,6 @@
 import { LUMP_SHADE, MATERIALS, shadeOf } from '../../core/materials';
 import { ROWS, type MineSection } from '../../core/mine';
-import { DIRT, EMPTY, W } from '../../core/sand';
+import { DIRT, EMPTY, LOOSE, W, WALL } from '../../core/sand';
 import type { Art } from '../art';
 import { Assets, SHEET, type Surface } from './assets';
 import { Batch } from './batch';
@@ -60,9 +60,16 @@ export interface Metal {
   flow: readonly [number, number, number, number];
 }
 
+/** Сколько участков помещается в окно поля. Экран выше двух участков не бывает, третий — запас на стык. */
+export const WINDOW = 3;
+const TALL = ROWS * WINDOW;
+
 export interface Frame {
   time: number;
-  section: MineSection;
+  /** Участок по номеру или null: там сплошная порода. */
+  section: (i: number) => MineSection | null;
+  /** Жар материала в бункерах участка, 0..1. */
+  heat: (i: number) => number;
   lamps: Lamp[];
   /** Куда смотрит фонарь и насколько собран луч. */
   beam: readonly [number, number, number];
@@ -72,12 +79,10 @@ export interface Frame {
   ground: number;
   town: Thing[];
   metal: Metal[];
-  /** Жар материала в бункерах, 0..1. */
-  heat: number;
   /** Дрожание воздуха: строка, размах, сила. */
   shimmer: readonly [number, number, number];
-  /** Строка, где глина переходит в бурый камень. */
-  border: number;
+  /** Пласт бурого камня рядом с экраном: верхняя и нижняя строка. */
+  layer: readonly [number, number];
   shake: readonly [number, number];
   fx: Fx;
 }
@@ -85,6 +90,14 @@ export interface Frame {
 /** Что рисовать. Стенд переключает это кнопками, игра — по скорости телефона. */
 const [BW, BH] = [15, 16];
 const [COLS, LINES] = [W / BW, ROWS / BH];
+
+/** Место участка в окне поля: свои клетки, куски и блоки. */
+interface Slot {
+  section: MineSection | null;
+  seen: number;
+  bits: Uint8Array;
+  pieces: Batch;
+}
 /** Блик, острота, доля искрящихся точек. */
 const GLOSS: Record<string, [number, number, number]> = {
   coal: [0.85, 30, 0.035],
@@ -113,25 +126,24 @@ export class MineRenderer {
   private readonly p: Record<'field' | 'wide' | 'light' | 'terrain' | 'pile' | 'piece' | 'thing' | 'fx' | 'metal' | 'bright' | 'final', Program>;
   private readonly cells: WebGLTexture;
   private readonly bytes = new Uint8Array(W * ROWS);
+  /** Номер участка, с которого начинается окно. */
+  private base = Number.NaN;
+  private readonly slots: Slot[];
   private readonly field: Target;
   private readonly wide: [Target, Target];
-  private readonly pieces: Batch;
+  /** Камешки, летящие с края хода. */
+  private readonly stones: Batch;
   private readonly fx: Batch;
   private readonly blocks: Batch;
   private readonly corner: WebGLBuffer;
-  private readonly bits = new Uint8Array(COLS * LINES);
-  private readonly hidden: Int32Array;
   private scene: Target | null = null;
   private light: [Target, Target] | null = null;
   private glow: Target[] = [];
-  private seen = -1;
-  private seenSection: MineSection | null = null;
   private v!: View;
   private f!: Frame;
 
-  constructor(gl: WebGLRenderingContext, art: Art, hidden: number[]) {
+  constructor(gl: WebGLRenderingContext, art: Art) {
     const g = (this.g = new Gl(gl));
-    this.hidden = Int32Array.from(hidden);
     this.assets = new Assets(g, art);
     this.p = {
       field: g.program(S.FIELD),
@@ -148,10 +160,11 @@ export class MineRenderer {
     };
     this.cells = g.texture(gl.NEAREST);
     g.unpack();
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, W, ROWS, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.bytes);
-    this.field = g.target(W * 2, ROWS * 2);
-    this.wide = [g.target(W / 2, ROWS / 2), g.target(W / 2, ROWS / 2)];
-    this.pieces = new Batch(g, [2, 2, 4], QUALITY.high.pieces + 400);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, W, TALL, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array(W * TALL));
+    this.field = g.target(W * 2, TALL * 2);
+    this.wide = [g.target(W / 2, TALL / 2), g.target(W / 2, TALL / 2)];
+    this.slots = Array.from({ length: WINDOW }, () => ({ section: null, seen: -1, bits: new Uint8Array(COLS * LINES), pieces: new Batch(g, [2, 2, 4], QUALITY.high.pieces) }));
+    this.stones = new Batch(g, [2, 2, 4], 400);
     this.fx = new Batch(g, [2, 3, 4], 900);
     this.blocks = new Batch(g, [2], COLS * LINES);
     this.corner = gl.createBuffer()!;
@@ -184,8 +197,8 @@ export class MineRenderer {
     const u = g.use(p);
     gl.uniform4f(u.V, v.left + f.shake[0], v.top + f.shake[1], v.width * v.cellsPerPixel, v.height * v.cellsPerPixel);
     gl.uniform2f(u.Z, to.w, to.h);
-    gl.uniform2f(u.N, W, ROWS);
-    gl.uniform1f(u.T, 0);
+    gl.uniform2f(u.N, W, TALL);
+    gl.uniform1f(u.T, this.base * ROWS);
     gl.uniform1f(u.time, f.time);
     g.bind(0, this.field.texture, u.field);
     g.bind(1, this.wide[0].texture, u.wide);
@@ -248,63 +261,99 @@ export class MineRenderer {
     this.g.gl.readPixels(0, 0, 1, 1, this.g.gl.RGBA, this.g.gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 
-  /** Клетки в видеопамять, сглаженное поле, список кусков и блоков с материалом. */
-  private upload(): void {
-    const { g, f, bytes, bits } = this;
-    const gl = g.gl;
-    const s = f.section;
-    if (this.seen === s.grid.changes && this.seenSection === s) return;
-    this.seen = s.grid.changes;
-    this.seenSection = s;
+  /** Ниже последнего участка и на месте бункеров: что видит картинка вместо клеток. */
+  private look(s: MineSection | null): void {
+    const { bytes } = this;
+    if (!s) return void bytes.fill(DIRT);
     bytes.set(s.grid.g);
-    for (const k of this.hidden) bytes[k] = EMPTY;
+    for (let k = 0; k < bytes.length; k++) if (bytes[k] === WALL) bytes[k] = EMPTY;
+  }
 
+  /** Клетки в видеопамять, сглаженное поле, списки кусков и блоков — только у участков, где что-то изменилось. */
+  private upload(): void {
+    const { g, f, v } = this;
+    const gl = g.gl;
+    const base = Math.max(0, Math.floor(v.top / ROWS));
+    if (base !== this.base) {
+      this.base = base;
+      for (const s of this.slots) s.seen = -1;
+    }
+    let [from, to] = [WINDOW, -1];
+    this.slots.forEach((slot, i) => {
+      const s = f.section(base + i);
+      const now = s ? s.grid.changes : 0;
+      if (slot.section === s && slot.seen === now) return;
+      slot.section = s;
+      slot.seen = now;
+      from = Math.min(from, i);
+      to = i;
+      this.look(s);
+      this.collect(slot, (base + i) * ROWS);
+      g.bind(0, this.cells, g.use(this.p.field).cells);
+      g.unpack();
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i * ROWS, W, ROWS, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.bytes);
+    });
+    this.pieceCount = this.slots.reduce((n, s) => n + s.pieces.count, 0);
+    if (to < 0) return;
+
+    // Пересчитываем только полосу изменившихся участков с запасом на размытие.
+    const strip = (t: Target, scale: number, pad: number): void => {
+      const y = Math.max(0, Math.floor((from * ROWS - pad) * scale));
+      gl.scissor(0, y, t.w, Math.min(t.h, Math.ceil(((to + 1) * ROWS + pad) * scale)) - y);
+    };
+    gl.enable(gl.SCISSOR_TEST);
+    g.bind(0, this.cells, g.use(this.p.field).cells);
+    g.into(this.field);
+    strip(this.field, 2, 4);
+    gl.uniform2f(this.p.field.u.N, W, TALL);
+    g.fill();
+    const [a, b] = this.wide;
+    const u = g.use(this.p.wide);
+    gl.uniform2f(u.size, a.w, a.h);
+    strip(a, 0.5, 16);
+    for (const [src, out, dx, dy] of [[this.field, b, 1.25, 0], [b, a, 0, 1.25]] as const) {
+      g.into(out);
+      g.bind(0, src.texture, u.src);
+      gl.uniform2f(u.dir, dx / a.w, dy / a.h);
+      g.fill();
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** Куски и блоки одного участка. y0 — его верхняя строка в мире. */
+  private collect(slot: Slot, y0: number): void {
+    const { bytes } = this;
+    const { bits, pieces, section: s } = slot;
     bits.fill(0);
-    this.pieces.clear();
+    pieces.clear();
+    if (!s) return;
     const top = this.quality.pieces;
     s.veins.forEach((v, i) => {
       const row = MATERIALS.indexOf(v.of);
-      if (bytes[v.y * W + v.x] === DIRT) this.stamp(this.pieces, v.x + 0.5, v.y + 0.5, v.size * SCALE[row], Math.sin(i * 2.4) * 0.75, row, i % 6, (0.72 + (i % 5) * 0.05) * GAIN[row], 0.85);
+      if (bytes[v.y * W + v.x] === DIRT) this.stamp(pieces, v.x + 0.5, y0 + v.y + 0.5, v.size * SCALE[row], Math.sin(i * 2.4) * 0.75, row, i % 6, (0.72 + (i % 5) * 0.05) * GAIN[row], 0.85);
     });
     for (let y = 0, k = 0; y < ROWS; y++) {
       const line = ((y / BH) | 0) * COLS;
       for (let x = 0; x < W; x++, k++) {
         const c = bytes[k];
-        if (c < 32) continue;
+        if (c < LOOSE) continue;
         bits[line + ((x / BW) | 0)] |= 1 << ((c >> 5) - 1);
         const shade = c & 31;
         const open = bytes[k - W] === EMPTY || bytes[k + W] === EMPTY || (x > 0 && bytes[k - 1] === EMPTY) || (x < W - 1 && bytes[k + 1] === EMPTY);
-        if (shade >= LUMP_SHADE) this.piece(x, y, c, 5 + (shade - LUMP_SHADE) * 1.1, top);
-        else if (open) this.piece(x, y, c, 2 + (shade % 7) * 0.2, top);
+        if (shade >= LUMP_SHADE) this.piece(pieces, x, y0 + y, c, 5 + (shade - LUMP_SHADE) * 1.1, top);
+        else if (open) this.piece(pieces, x, y0 + y, c, 2 + (shade % 7) * 0.2, top);
       }
-    }
-    this.pieceCount = this.pieces.count;
-
-    g.bind(0, this.cells, g.use(this.p.field).cells);
-    g.unpack();
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, ROWS, gl.LUMINANCE, gl.UNSIGNED_BYTE, bytes);
-    g.into(this.field);
-    gl.uniform2f(this.p.field.u.N, W, ROWS);
-    g.fill();
-    const [a, b] = this.wide;
-    const u = g.use(this.p.wide);
-    gl.uniform2f(u.size, a.w, a.h);
-    for (const [src, to, dx, dy] of [[this.field, b, 1.25, 0], [b, a, 0, 1.25]] as const) {
-      g.into(to);
-      g.bind(0, src.texture, u.src);
-      gl.uniform2f(u.dir, dx / a.w, dy / a.h);
-      g.fill();
     }
   }
 
-  private piece(x: number, y: number, cell: number, size: number, top: number): void {
-    if (this.pieces.count >= top) return;
+  private piece(pieces: Batch, x: number, y: number, cell: number, size: number, top: number): void {
+    if (pieces.count >= top) return;
     const shade = shadeOf(cell);
     // Место и поворот постоянны, пока кусок лежит, а на ходу он качается.
     // Свет на картинке нарисован слева сверху, поэтому далеко не поворачиваем.
-    const angle = Math.sin(shade * 2.4 + x * 0.9 + y * 0.6) * 0.75;
+    const angle = Math.sin(shade * 2.4 + x * 0.9 + (y % ROWS) * 0.6) * 0.75;
     const kind = (cell >> 5) - 1;
-    this.stamp(this.pieces, x + 0.5 + ((shade * 7) % 5) * 0.12 - 0.24, y + 0.5 + ((shade * 3) % 5) * 0.1 - 0.2, size * SCALE[kind], angle, kind, (shade * 5) % 6, (0.8 + (shade % 9) * 0.05) * GAIN[kind], shade >= LUMP_SHADE ? 1 : 0.6);
+    this.stamp(pieces, x + 0.5 + ((shade * 7) % 5) * 0.12 - 0.24, y + 0.5 + ((shade * 3) % 5) * 0.1 - 0.2, size * SCALE[kind], angle, kind, (shade * 5) % 6, (0.8 + (shade % 9) * 0.05) * GAIN[kind], shade >= LUMP_SHADE ? 1 : 0.6);
   }
 
   stamp(batch: Batch, x: number, y: number, size: number, angle: number, row: number, column: number, bright: number, shadow: number): void {
@@ -362,52 +411,68 @@ export class MineRenderer {
     g.gl.uniform2f(u.sizeA, a.w, a.h);
     g.gl.uniform2f(u.sizeB, b.w, b.h);
     g.gl.uniform2f(u.sizeW, w.w * 0.9, w.h * 0.9);
-    g.gl.uniform1f(u.border, this.f.border);
+    g.gl.uniform2f(u.layer, ...this.f.layer);
     g.gl.uniform1f(u.ground, this.f.ground);
     g.fill();
   }
 
+  /** Участки окна, попавшие на экран: место, верхняя строка и жар. */
+  private shown(): { slot: Slot; y0: number; heat: number }[] {
+    const { v, f, base } = this;
+    const bottom = v.top + v.height * v.cellsPerPixel;
+    return this.slots
+      .map((slot, i) => ({ slot, y0: (base + i) * ROWS, heat: slot.section ? f.heat(base + i) : 0 }))
+      .filter(({ slot, y0 }) => slot.section && y0 < bottom && y0 + ROWS > v.top);
+  }
+
   private piles(to: Target): void {
-    const { g, assets, bits, blocks, f } = this;
+    const { g, assets, blocks } = this;
     const gl = g.gl;
     const u = this.common(this.p.pile, to);
     g.bind(7, this.cells, u.cells);
+    const shown = this.shown();
     MATERIALS.forEach((name, id) => {
-      blocks.clear();
-      for (let line = 0; line < LINES; line++) {
-        for (let x = 0; x < COLS; x++) {
-          if (!(bits[line * COLS + x] & (1 << id))) continue;
-          let end = x;
-          while (end + 1 < COLS && bits[line * COLS + end + 1] & (1 << id)) end++;
-          const q = blocks.next()!;
-          const [l, r, t, b] = [x * BW - 2, (end + 1) * BW + 2, line * BH - 2, (line + 1) * BH + 2];
-          q.d.set([l, t, r, t, l, b, r, b], q.o);
-          x = end;
-        }
-      }
-      if (!blocks.count) return;
       const s = assets.tile(`pile_${name}`);
-      this.surface(5, s, u.pile, u.pileN);
-      gl.uniform2f(u.sizeP, s.w, s.h);
-      gl.uniform1f(u.id, id + 1);
-      gl.uniform3f(u.gloss, ...GLOSS[name]);
-      gl.uniform1f(u.gain, GAIN[MATERIALS.indexOf(name)]);
-      gl.uniform4f(u.heat, f.heat, 196, 236, 0);
-      blocks.draw();
+      for (const { slot, y0, heat } of shown) {
+        const { bits } = slot;
+        blocks.clear();
+        for (let line = 0; line < LINES; line++) {
+          for (let x = 0; x < COLS; x++) {
+            if (!(bits[line * COLS + x] & (1 << id))) continue;
+            let end = x;
+            while (end + 1 < COLS && bits[line * COLS + end + 1] & (1 << id)) end++;
+            const q = blocks.next()!;
+            const [l, r, t, b] = [x * BW - 2, (end + 1) * BW + 2, y0 + line * BH - 2, y0 + (line + 1) * BH + 2];
+            q.d.set([l, t, r, t, l, b, r, b], q.o);
+            x = end;
+          }
+        }
+        if (!blocks.count) continue;
+        this.surface(5, s, u.pile, u.pileN);
+        gl.uniform2f(u.sizeP, s.w, s.h);
+        gl.uniform1f(u.id, id + 1);
+        gl.uniform3f(u.gloss, ...GLOSS[name]);
+        gl.uniform1f(u.gain, GAIN[id]);
+        gl.uniform4f(u.heat, heat, y0 + 196, y0 + 236, 0);
+        blocks.draw();
+      }
     });
   }
 
   private lumps(to: Target): void {
-    const { g, assets, pieces, f } = this;
-    const still = pieces.count;
-    f.fx.stones((x, y, size, angle, column, bright) => this.stamp(pieces, x, y, size, angle, 5, column, bright, 0.5));
+    const { g, assets, stones, f } = this;
+    stones.clear();
+    f.fx.stones((x, y, size, angle, column, bright) => this.stamp(stones, x, y, size, angle, 5, column, bright, 0.5));
     const u = this.common(this.p.piece, to);
     g.bind(5, assets.sheet, u.sheet);
     g.bind(6, assets.sheetN, u.sheetN);
     g.gl.uniform1f(u.gloss, 0.4);
-    g.gl.uniform4f(u.heat, f.heat, 196, 236, 0);
-    pieces.draw();
-    pieces.count = still;
+    for (const { slot, y0, heat } of this.shown()) {
+      g.gl.uniform4f(u.heat, heat, y0 + 196, y0 + 236, 0);
+      slot.pieces.draw();
+    }
+    g.gl.uniform4f(u.heat, 0, 0, 1, 0);
+    stones.draw();
   }
 
   private things(list: Thing[]): void {
@@ -465,7 +530,7 @@ export class MineRenderer {
       }
     };
     f.fx.dots(dot);
-    if (this.quality.haze && this.lit) f.fx.drift((x, y, size, shine) => dot(x, y, size, size, 0, shine, shine, shine, 0, 9));
+    if (this.quality.haze && this.lit) f.fx.drift(this.v.top, (x, y, size, shine) => dot(x, y, size, size, 0, shine, shine, shine, 0, 9));
     if (!fx.count) return;
     this.common(this.p.fx, to);
     fx.draw();

@@ -1,6 +1,7 @@
-import { FURNACE_TOP, HOPPER_TOP, MELT, SHAFT, type MineSection } from '../../core/mine';
+import { FURNACE_TOP, HOPPER_TOP, MELT, ROWS, SHAFT, SPOILED, type MineSection } from '../../core/mine';
 import { STEPS_PER_SECOND } from '../../core/sand';
 import type { Fx } from './fx';
+import { CABIN, type Lift } from './lift';
 import type { Lamp, Metal, Thing } from './renderer';
 
 const clamp = (v: number): number => Math.max(0, Math.min(1, v));
@@ -13,14 +14,19 @@ const FIRE = [2.3, 0.92, 0.22] as const;
 const MOULD = { x: 60, y: 256, w: 36, h: 13.4 } as const;
 const SPOUT = { x: 69.5, y: 241.5, w: 17, h: 17 } as const;
 const CART = { x: 104, y: 250.5, w: 21, h: 21 } as const;
-const LIFT = { x: SHAFT - 0.4, y: 244.5, w: 10.8, h: 25 } as const;
 const HOPPER = { w: 57, h: 47 } as const;
 
 /** Качание пламени: у каждой лампы своё. */
-const flicker = (time: number, n: number): number =>
+export const flicker = (time: number, n: number): number =>
   1 + 0.05 * Math.sin(time * 9.7 + n * 2.1) + 0.04 * Math.sin(time * 15.1 + n * 4.7) + 0.05 * Math.sin(time * 3.1 + n);
 
-/** Пещера с плавильней: где что стоит и что светится. Читает участок, сам ничего в нём не меняет. */
+/** Чем становится руда в форме. */
+export const INGOT = { coal: 'coal', quartz: 'glass', iron: 'iron', copper: 'copper', gold: 'gold' } as const;
+
+/** Через сколько секунд после плавки слиток лежит в клети и она может ехать. */
+export const LOADED = 1.9;
+
+/** Один участок на экране: крепи, валуны, пещера с плавильней. Читает участок, сам ничего в нём не меняет. */
 export class Smelter {
   back: Thing[] = [];
   front: Thing[] = [];
@@ -28,50 +34,94 @@ export class Smelter {
   metal: Metal[] = [];
   heat = 0;
   /** Жар печи 0..1. */
-  fire = 0.25;
+  fire = 0.08;
+  /** Верхняя строка участка в мире. */
+  readonly y0: number;
   /** Сколько прошло после плавки, секунды. */
   private after = 0;
+  private readonly fixed: Thing[];
+  /** Где висят лампы пещеры: между бункерами. */
+  private readonly posts: number[];
+  private readonly wall: { right: number; left: number };
 
-  update(s: MineSection, time: number, dt: number, fx: Fx): void {
+  constructor(private readonly s: MineSection) {
+    this.y0 = s.index * ROWS;
+    const seed = s.plan.seed + s.index * 7;
+    const spot = (n: number): number => {
+      const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    this.wall = { right: 60 + spot(1) * 60, left: 100 + spot(2) * 50 };
+    const edges = s.hoppers.flatMap((h) => [h.cx - 28, h.cx + 28]).sort((a, b) => a - b);
+    this.posts = edges.filter((x, i) => x > 20 && x < SHAFT - 14 && (!i || x - edges[i - 1] > 6)).slice(0, 3);
+
+    const wood = [0.62, 0.6, 0.6, 1] as const;
+    this.fixed = [];
+    // Крепи и цепи за породой: их видно там, где игрок прорыл ход.
+    for (let i = 0; i < 6; i++) this.fixed.push({ name: 'support', x: (i % 2 ? 84 : 2) + spot(i + 10) * 30, y: 12 + i * 27 + spot(i + 20) * 12, w: 50, h: 50, behind: true, tint: wood, relief: 0.7 });
+    for (let i = 0; i < 4; i++) this.fixed.push({ name: 'chain', x: 14 + ((i * 47 + spot(i + 30) * 40) % 145), y: -4 + i * 38 + spot(i + 40) * 16, w: 2.6, h: 41, behind: true, tint: wood });
+    // Стойки пещеры стоят за бункерами.
+    for (const x of [1, 56, 111]) this.fixed.push({ name: 'support', x, y: 189, w: 58, h: 58, tint: [0.5, 0.46, 0.43, 1], relief: 0.6, gloss: 0.1 });
+    for (const h of s.hoppers) this.fixed.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0, tint: [0.72, 0.66, 0.6, 1] });
+    // Три куска на задней стенке пустого бункера: сразу видно, что сюда сыпать. Материал их засыпает.
+    for (const h of s.hoppers) {
+      const tint: Thing['tint'] = h.takes === 'coal' ? [0.15, 0.16, 0.2, 1] : [0.6, 0.6, 0.62, 1];
+      for (const [n, dx, dy, size] of [[2, -8.4, 13, 11], [3, 8.2, 13.4, 11], [1, 0, 19.5, 13]] as const) {
+        this.fixed.push({ name: 'shadow', x: h.cx + dx - size * 0.75, y: HOPPER_TOP + dy - size * 0.68, w: size * 1.5, h: size * 1.5 });
+        this.fixed.push({ name: `lump_${h.takes}_${n}`, x: h.cx + dx - size / 2, y: HOPPER_TOP + dy - size / 2, w: size, h: size, tint, relief: 0.8, gloss: 0.1 });
+      }
+    }
+  }
+
+  /** Топка полна угля — печь горит. */
+  get lit(): boolean {
+    return this.s.hoppers.every((h) => h.takes !== 'coal' || h.full);
+  }
+
+  update(time: number, dt: number, fx: Fx, lift: Lift): void {
+    const { s, y0 } = this;
     const melting = s.phase === 'melt';
-    const t = s.phase === 'play' ? 0 : melting ? s.t : MELT.end;
-    this.after = s.phase === 'done' ? s.t / STEPS_PER_SECOND : 0;
-    const full = s.hoppers.filter((h) => h.full).length / s.hoppers.length;
-    // Уголь в топке — печь тлеет ярче, а на плавке ревёт.
-    const want = melting ? 0.55 + 0.45 * ease(part(t, 0, MELT.drain)) : s.phase === 'done' ? 0.35 : 0.22 + 0.16 * full;
-    this.fire += (want - this.fire) * Math.min(1, dt * 5);
+    const done = s.phase === 'done';
+    const t = melting ? s.t : done ? MELT.end : 0;
+    this.after = done ? s.t / STEPS_PER_SECOND : 0;
+    // Без угля печь чуть тлеет, с углём горит, на плавке ревёт.
+    const want = melting ? 0.6 + 0.4 * ease(part(t, 0, MELT.drain)) : done ? 0.34 : this.lit ? 0.44 : 0.08;
+    this.fire += (want - this.fire) * Math.min(1, dt * (want > this.fire ? 3.5 : 1.5));
     this.heat = melting ? ease(part(t, MELT.drain * 0.3, MELT.pour)) : 0;
 
     this.lamps = [];
-    this.back = [];
+    this.back = [...this.fixed];
     this.front = [];
     this.metal = [];
-    this.scenery(s, time);
+    this.boulders();
+    this.hang(time);
     this.furnace(s, time);
-    this.casting(t, melting, s.phase === 'done', time, fx);
-    if (melting && t > MELT.drain * 0.5) for (const h of s.hoppers) if (Math.random() < dt * 9) fx.ember(h.cx + Math.random() * 26 - 13, FURNACE_TOP - 6 - Math.random() * 20);
-    if (Math.random() < dt * (0.8 + this.fire * 5)) fx.ember(10 + Math.random() * 150, FURNACE_TOP + 4 + Math.random() * 8);
+    this.casting(t, melting, done, time, fx, lift);
+    if (melting && t > MELT.drain * 0.5) for (const h of s.hoppers) if (Math.random() < dt * 9) fx.ember(h.cx + Math.random() * 26 - 13, y0 + FURNACE_TOP - 6 - Math.random() * 20);
+    if (Math.random() < dt * this.fire * 6) fx.ember(10 + Math.random() * 150, y0 + FURNACE_TOP + 4 + Math.random() * 8);
+    // Дальше всё считалось в строках участка, а рисуется в строках мира.
+    this.back = this.back.map((v) => ({ ...v, y: v.y + y0 }));
+    this.front = this.front.map((v) => ({ ...v, y: v.y + y0 }));
+    for (const v of [...this.lamps, ...this.metal]) v.y += y0;
   }
 
-  private scenery(s: MineSection, time: number): void {
-    const wood = [0.62, 0.6, 0.6, 1] as const;
-    // Крепи и цепи за породой: их видно там, где игрок прорыл ход.
-    for (const [x, y] of [[4, 26], [96, 18], [58, 84], [112, 96], [8, 132], [96, 150]] as const) this.back.push({ name: 'support', x, y, w: 50, h: 50, behind: true, tint: wood, relief: 0.7 });
-    for (const [x, y] of [[74, -30], [150, 40], [36, 60], [88, 110]] as const) this.back.push({ name: 'chain', x, y, w: 2.6, h: 41, behind: true, tint: wood });
-    // Стойки пещеры стоят за бункерами.
-    for (const x of [1, 56, 111]) this.back.push({ name: 'support', x, y: 189, w: 58, h: 58, tint: [0.5, 0.46, 0.43, 1], relief: 0.6, gloss: 0.1 });
-    // Ствол: брусья, трос и клеть.
-    for (const x of [SHAFT - 1.4, 178.2]) for (let y = -128; y < 300; y += 120) this.back.push({ name: 'post', x, y, w: 3.4, h: 120, tint: [0.75, 0.72, 0.7, 1] });
-    for (const h of s.hoppers) this.back.push({ name: h.takes === 'coal' ? 'firebox.back' : 'hopper.back', x: h.cx - HOPPER.w / 2, y: HOPPER_TOP - 1, w: HOPPER.w, h: HOPPER.h, relief: 0.5, gloss: 0, tint: [0.72, 0.66, 0.6, 1] });
+  private boulders(): void {
+    this.s.plan.boulders.forEach((b, i) => {
+      this.front.push({ name: 'shadow', x: b.cx - b.rx * 1.3, y: b.cy - b.ry * 1.25, w: b.rx * 2.6, h: b.ry * 2.6 });
+      this.front.push({ name: `boulder_${((this.s.plan.seed + i * 2) % 6) + 1}`, x: b.cx - b.rx * 1.1, y: b.cy - b.ry * 1.13, w: b.rx * 2.2, h: b.ry * 2.26, relief: 0.9, gloss: 0.16, set: true, tint: [1.55, 1.25, 0.98, 1] });
+    });
+  }
 
-    const lamp = (x: number, y: number, n: number, radius: number, power: number, z = 9, face = 1): void => {
-      const k = flicker(time, n) * power;
-      this.lamps.push({ x, y, z, radius, face, color: [LAMP[0] * k, LAMP[1] * k, LAMP[2] * k] });
+  /** Лампы пещеры и две на стенах участка. */
+  private hang(time: number): void {
+    const lamp = (x: number, y: number, n: number, radius: number, power: number, z = 9): void => {
+      const k = flicker(time, n + this.s.index * 3) * power;
+      this.lamps.push({ x, y, z, radius, face: 1, color: [LAMP[0] * k, LAMP[1] * k, LAMP[2] * k] });
     };
-    lamp(57.5, 199, 1, 70, 0.95, 12);
-    lamp(112.5, 199, 2, 70, 0.95, 12);
-    lamp(SHAFT - 4, 74, 3, 58, 0.95, 11);
-    lamp(5, 132, 4, 54, 0.8, 11);
+    const bright = this.posts.length > 2 ? 0.75 : 0.95;
+    this.posts.forEach((x, i) => lamp(x, 199, i + 1, 70, bright, 12));
+    lamp(SHAFT - 4, this.wall.right + 8, 5, 58, 0.95, 11);
+    lamp(5, this.wall.left + 8, 6, 54, 0.8, 11);
   }
 
   private furnace(s: MineSection, time: number): void {
@@ -87,25 +137,29 @@ export class Smelter {
       // Латунные риски на обеих щеках показывают, докуда засыпать.
       const y = h.line - 0.7;
       const half = 17.2;
-      const shine: Thing['tint'] = h.full ? [1.5, 1.35, 1, 1] : [0.62, 0.58, 0.5, 1];
-      this.front.push({ name: 'mark', x: h.cx - half - 5.4, y, w: 6, h: 1.8, tint: shine, gloss: 1.2, glow: h.full ? 1 : 0 });
-      this.front.push({ name: 'mark', x: h.cx + half - 0.6, y, w: 6, h: 1.8, part: [1, 0, -1, 1], tint: shine, gloss: 1.2, glow: h.full ? 1 : 0 });
+      // Полный бункер — риски горят, брак — краснеют.
+      const spoiled = s.reason === 'spoiled' && (s.phase === 'fail' || s.phase === 'fall') && h.bad > h.need * SPOILED;
+      const shine: Thing['tint'] = spoiled ? [2.2, 0.35, 0.2, 1] : h.full ? [1.5, 1.35, 1, 1] : [0.62, 0.58, 0.5, 1];
+      const glow = spoiled || h.full ? 1 : 0;
+      this.front.push({ name: 'mark', x: h.cx - half - 5.4, y, w: 6, h: 1.8, tint: shine, gloss: 1.2, glow });
+      this.front.push({ name: 'mark', x: h.cx + half - 0.6, y, w: 6, h: 1.8, part: [1, 0, -1, 1], tint: shine, gloss: 1.2, glow });
       // Значок материала на бляхе у дна.
       this.front.push({ name: 'badge', x: h.cx - 5, y: 229.2, w: 10, h: 10, gloss: 0.9 });
       this.front.push({ name: `lump_${h.takes}_1`, x: h.cx - 3, y: 231.2, w: 6, h: 6, tint: [1.7, 1.7, 1.7, 1], gloss: 0.5 });
     }
-    for (const [x, y] of [[57.5, 188], [112.5, 188]] as const) this.front.push({ name: 'lantern', x: x - 3.7, y, w: 7.4, h: 13.4, gloss: 0.7, glow: 1.6 });
-    for (const [x, y] of [[SHAFT - 4, 66], [5, 124]] as const) this.front.push({ name: 'lantern', x: x - 3, y, w: 6, h: 10.8, gloss: 0.7, glow: 1.6 });
+    for (const x of this.posts) this.front.push({ name: 'lantern', x: x - 3.7, y: 188, w: 7.4, h: 13.4, gloss: 0.7, glow: 1.6 });
+    for (const [x, y] of [[SHAFT - 4, this.wall.right], [5, this.wall.left]] as const) this.front.push({ name: 'lantern', x: x - 3, y, w: 6, h: 10.8, gloss: 0.7, glow: 1.6 });
   }
 
-  private casting(t: number, melting: boolean, done: boolean, time: number, fx: Fx): void {
+  private casting(t: number, melting: boolean, done: boolean, time: number, fx: Fx, lift: Lift): void {
+    const { after, y0 } = this;
     const pour = melting ? ease(part(t, MELT.pour - 30, MELT.pour + 20)) * (1 - ease(part(t, MELT.cool - 70, MELT.cool))) : 0;
     const level = done ? 0 : ease(part(t, MELT.pour + 20, MELT.cool));
     // Слиток остывает от белого к вишнёвому и прыгает в вагонетку.
-    const cool = melting ? part(t, MELT.cool - 20, MELT.end) : done ? clamp(1 + this.after / 3) : 0;
+    const cool = melting ? part(t, MELT.cool - 20, MELT.end) : done ? clamp(1 + after / 3) : 0;
     const hop = ease(part(t, MELT.cool + 60, MELT.end - 40));
-    const roll = done ? ease(this.after / 1.5) : 0;
-    const away = done && this.after > 2.6 ? 1 - ease((this.after - 2.6) / 1.4) : roll;
+    const roll = done ? ease(after / 1.4) : 0;
+    const away = done && after > 2.6 ? 1 - ease((after - 2.6) / 1.4) : roll;
 
     this.front.push({ name: 'rails', x: -2, y: 266.5, w: 120, h: 8 }, { name: 'rails', x: 100, y: 266.5, w: 120, h: 8 });
     this.front.push({ name: 'spout', ...SPOUT, relief: 0.6, gloss: 0.2, tint: [0.75, 0.66, 0.6, 1] });
@@ -117,7 +171,7 @@ export class Smelter {
       const reach = ease(part(t, MELT.pour - 30, MELT.pour + 30));
       this.metal.push({ x: mid - 3.6, y: top, w: 7.2, h: (bottom - top) * reach, flow: [0.35, 0.9, 0, 0.5 + 0.52 * pour] });
       this.lamps.unshift({ x: mid, y: 256, z: 8, radius: 58, face: 1, color: [2.5 * pour, 1.05 * pour, 0.22 * pour] });
-      for (let i = 0; i < 3; i++) if (Math.random() < pour * 0.75) fx.spark(mid + Math.random() * 6 - 3, bottom, 46);
+      for (let i = 0; i < 3; i++) if (Math.random() < pour * 0.75) fx.spark(mid + Math.random() * 6 - 3, y0 + bottom, 46);
     }
     if (level > 0.02 && hop < 1) {
       const glow = 1.05 - 0.5 * cool;
@@ -127,24 +181,20 @@ export class Smelter {
     const goal = SHAFT - CART.w + 1;
     const cx = CART.x + away * (goal - CART.x);
     const jolt = roll > 0 && roll < 1 ? Math.sin(time * 38) * 0.12 : 0;
-    // Вагонетка подъехала, слиток переходит в клеть, и она уходит наверх.
-    const load = done ? ease((this.after - 1.5) / 0.35) : 0;
-    const climb = done ? Math.max(0, this.after - 2) ** 2 * 26 : 0;
-    const lift = climb < 330 ? LIFT.y - climb : LIFT.y + 60 * (1 - ease((this.after - 5.6) / 1.6));
-    if (hop > 0 && climb < 330) {
-      const inCart = [CART.x + 3.5 + away * (goal - CART.x), CART.y - 2.2] as const;
+    // Вагонетка подъехала, слитки переходят в клеть. Дальше их везёт она сама.
+    const load = done ? ease((after - 1.5) / 0.35) : 0;
+    if (hop > 0 && load < 1) {
+      const inCart = [cx + 3.5, CART.y - 2.2] as const;
       const from = load > 0 ? inCart : ([MOULD.x + 11, MOULD.y - 1] as const);
-      const to = load > 0 ? ([LIFT.x - 1.6, lift + LIFT.h - 6.4] as const) : inCart;
+      const to = load > 0 ? ([CABIN.x - 1.6, lift.y - y0 + CABIN.h - 6.4] as const) : inCart;
       const k = load > 0 ? load : hop;
       const x = from[0] + (to[0] - from[0]) * k;
       const y = from[1] + (to[1] - from[1]) * k - Math.sin(k * Math.PI) * (load > 0 ? 4 : 12);
-      const heat = done ? 0.62 * Math.exp(-this.after * 0.45) : 0.86 - 0.24 * cool;
-      this.front.push({ name: 'ingot_iron', x, y: y + jolt, w: 14, h: 5.6, heat, relief: 0.8 });
+      const heat = done ? 0.62 * Math.exp(-after * 0.45) : 0.86 - 0.24 * cool;
+      this.s.gains().forEach(({ of }, i) => this.front.push({ name: `ingot_${INGOT[of]}`, x: x + i * 1.6, y: y + jolt - i * 3.4, w: 14, h: 5.6, heat, relief: 0.8 }));
       this.lamps.unshift({ x: x + 7, y, z: 8, radius: 42, face: 1, color: [1.3 * heat, 0.52 * heat, 0.12 * heat] });
     }
     this.front.push({ name: 'minecart', x: cx, y: CART.y + jolt, w: CART.w, h: CART.h, relief: 0.6, gloss: 0.2, tint: [0.8, 0.68, 0.6, 1] });
-    this.front.push({ name: 'dark', x: LIFT.x + LIFT.w / 2 - 0.25, y: -215, w: 0.5, h: lift + 217 });
-    this.front.push({ name: 'lift', x: LIFT.x, y: lift, w: LIFT.w, h: LIFT.h, relief: 0.8, tint: [1.3, 1.25, 1.2, 1] });
   }
 }
 

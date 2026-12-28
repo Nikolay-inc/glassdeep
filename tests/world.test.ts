@@ -1,143 +1,206 @@
 import { describe, expect, it } from 'vitest';
-import { SECTIONS } from '../src/core/layouts';
-import { H, W } from '../src/core/sand';
+import { ROWS } from '../src/core/mine';
+import { EMPTY, W } from '../src/core/sand';
 import { World, replay, type Op } from '../src/core/world';
-import { digSolution, runUntil } from './helpers';
+import { EASY, drag, easy, pass, runUntil } from './helpers';
 
-const cellsOf = (w: World, i: number): string => Buffer.from(w.sections[i].grid.g).toString('base64');
-const pass = (w: World): boolean => {
-  const s = w.sections[w.current];
-  w.setAwake(1 << s.index);
-  digSolution(w);
-  return runUntil(w, () => s.won);
+const cellsOf = (w: World, i: number): string => Buffer.from(w.section(i)!.grid.g).toString('base64');
+const world = (n = 3): World => new World(easy(n));
+const turn = (w: World, steps: number): void => {
+  for (let i = 0; i < steps; i++) w.tick();
 };
 
 describe('мир', () => {
   it('одинаковый ввод даёт одинаковый мир', () => {
     const run = (): string => {
-      const w = new World();
-      digSolution(w);
-      for (let i = 0; i < 500; i++) w.tick();
+      const w = world();
+      drag(w, EASY.solution);
+      turn(w, 500);
       return w.hash();
     };
     expect(run()).toBe(run());
   });
 
   it('запись ввода повторяется один в один', () => {
-    const w = new World();
+    const w = world();
     const ops: Op[] = (w.record = []);
     pass(w);
-    w.setAwake(0b11);
-    w.dig(90, H + 60, 130, H + 106);
-    for (let i = 0; i < 200; i++) w.tick();
-    w.tide();
-    for (let i = 0; i < 100; i++) w.tick();
-    expect(replay(ops, w.step).hash()).toBe(w.hash());
+    w.setAwake(0, 1);
+    w.dig(50, ROWS + 64, 57, ROWS + 150);
+    turn(w, 200);
+    w.collapse();
+    turn(w, 100);
+    expect(replay(ops, w.step, world()).hash()).toBe(w.hash());
   });
 
   it('спящий участок хранит состояние и потом продолжает с того же места', () => {
-    const w = new World();
-    w.dig(58, 60, 45, 186);
-    for (let i = 0; i < 100; i++) w.tick();
+    const w = world();
+    w.dig(50, 64, 57, 186);
+    turn(w, 100);
     const before = cellsOf(w, 0);
-    w.setAwake(0b10);
-    for (let i = 0; i < 500; i++) w.tick();
+    w.setAwake(1, 1);
+    turn(w, 500);
     expect(cellsOf(w, 0)).toBe(before);
-    w.setAwake(0b01);
+    w.setAwake(0, 0);
     w.tick();
     expect(cellsOf(w, 0)).not.toBe(before);
   });
 
-  it('закрытую глубину копать нельзя', () => {
-    const w = new World();
-    expect(w.dig(90, H + 40, 90, H + 100)).toBe(0);
+  it('закрытую глубину копать нельзя, а ниже последнего участка — сплошная порода', () => {
+    const w = world(1);
+    expect(w.dig(90, ROWS + 40, 90, ROWS + 100)).toBe(0);
+    expect(w.section(1)).toBeNull();
+    expect(pass(w)).toBe(true);
+    expect(w.current).toBe(0);
+    expect(w.metres).toBe(25);
   });
 
-  it('ходы пройденного участка остаются навсегда, у нового полная лопата', () => {
-    const w = new World();
+  it('ходы пройденного участка остаются навсегда, у нового целая кирка', () => {
+    const w = world();
     expect(pass(w)).toBe(true);
     expect(w.current).toBe(1);
-    expect(w.sections[1].shovelLeft).toBe(1);
-    // Ход из решения: красный карман → форма.
-    const hole = (): number[] => [80, 110, 140, 170].map((y) => w.cells[y * W + Math.round(58 - ((y - 60) * 13) / 126)]);
-    for (let i = 0; i < 2000; i++) w.tick();
-    expect(hole()).toEqual([0, 0, 0, 0]);
-    w.setAwake(0b11);
-    w.tide();
-    for (let i = 0; i < 1000; i++) w.tick();
-    expect(hole()).toEqual([0, 0, 0, 0]);
+    expect(w.metres).toBe(25);
+    expect(w.here.pickLeft).toBe(1);
+    const hole = (): number[] => [90, 120, 150, 180].map((y) => w.section(0)!.grid.g[y * W + Math.round(50 + ((y - 64) * 7) / 126)]);
+    turn(w, 2400);
+    expect(hole()).toEqual([EMPTY, EMPTY, EMPTY, EMPTY]);
+    w.setAwake(0, 1);
+    w.collapse();
+    turn(w, 1000);
+    expect(hole()).toEqual([EMPTY, EMPTY, EMPTY, EMPTY]);
+  });
+
+  it('длина мира не ограничена: участки строятся по мере спуска', () => {
+    const w = world(40);
+    for (let i = 0; i < 6; i++) expect(pass(w)).toBe(true);
+    expect(w.current).toBe(6);
+    expect(w.metres).toBe(150);
   });
 });
 
-describe('прилив', () => {
-  const fresh = new World();
+describe('плавка', () => {
+  it('без угля печь не разгорается', () => {
+    const w = world();
+    drag(w, [EASY.solution[1]]);
+    turn(w, 240 * 12);
+    const [coal, quartz] = w.here.hoppers;
+    expect(quartz.full).toBe(true);
+    expect(coal.full).toBe(false);
+    expect(w.here.phase).toBe('play');
+    drag(w, [EASY.solution[0]]);
+    expect(runUntil(w, () => w.section(0)!.phase === 'melt')).toBe(true);
+  });
 
+  it('идёт не дольше трёх секунд, а тап сразу даёт слиток', () => {
+    const w = world();
+    drag(w, EASY.solution);
+    runUntil(w, () => w.here.phase === 'melt');
+    const from = w.step;
+    const copy = World.load(JSON.parse(JSON.stringify(w.save())), easy(3));
+    runUntil(w, () => w.current === 1);
+    expect(w.step - from).toBeLessThanOrEqual(240 * 3);
+    expect(copy.skip()).toBe(true);
+    copy.tick();
+    expect(copy.current).toBe(1);
+    expect(copy.stock).toEqual(w.stock);
+  });
+
+  // Чужие куски кладём прямо в бункер песка: доля выходит точной.
+  it.each([
+    [0.03, 'done', 4],
+    [0.1, 'done', 3],
+    [0.2, 'fall', 0],
+  ] as const)('чужих кусков %f — фаза %s, слитков %i', (share, phase, gain) => {
+    const w = world();
+    const s = w.here;
+    const h = s.hoppers[1];
+    for (const k of h.cells.slice(-Math.round(h.need * share))) s.grid.g[k] = 33;
+    drag(w, EASY.solution);
+    expect(runUntil(w, () => s.phase === 'done' || s.phase === 'fall')).toBe(true);
+    expect(s.phase).toBe(phase);
+    if (phase === 'fall') expect(s.reason).toBe('spoiled');
+    expect(w.stock.quartz ?? 0).toBe(gain);
+  });
+
+  it('награда за участок даётся один раз', () => {
+    const w = world(1);
+    expect(pass(w)).toBe(true);
+    const stock = { ...w.stock };
+    w.collapse();
+    runUntil(w, () => w.here.phase === 'play');
+    drag(w, EASY.solution);
+    expect(runUntil(w, () => w.here.phase === 'done')).toBe(true);
+    expect(w.stock).toEqual(stock);
+  });
+});
+
+describe('обвал', () => {
   it('по кнопке засыпает заново только текущий участок', () => {
-    const w = new World();
+    const [w, fresh] = [world(), world()];
     pass(w);
-    w.setAwake(0b11);
-    for (let i = 0; i < 2000; i++) w.tick();
+    w.setAwake(0, 1);
+    turn(w, 2400);
     const upper = cellsOf(w, 0);
-    w.dig(90, H + 58, 130, H + 106);
-    for (let i = 0; i < 300; i++) w.tick();
+    drag(w, [EASY.solution[0]]);
+    turn(w, 300);
     expect(cellsOf(w, 1)).not.toBe(cellsOf(fresh, 1));
-    expect(w.tide()).toBe(true);
-    expect(runUntil(w, () => w.sections[1].phase === 'play')).toBe(true);
+    expect(w.collapse()).toBe(true);
+    expect(runUntil(w, () => w.here.phase === 'play')).toBe(true);
     expect(cellsOf(w, 1)).toBe(cellsOf(fresh, 1));
-    expect(w.sections[1].shovelLeft).toBe(1);
+    expect(w.here.pickLeft).toBe(1);
     expect(cellsOf(w, 0)).toBe(upper);
   });
 
   const cases: [string, (w: World) => void, string][] = [
-    ['песка не хватит', (w) => w.dig(58, 60, 90, 186), 'sand'],
-    ['стекло помутнело', (w) => { w.dig(122, 60, 90, 110); w.dig(90, 110, 45, 186); }, 'cloudy'],
-    ['кончилась лопата', (w) => { for (let y = 100; y < 170; y += 4) w.dig(80, y, 160, y); }, 'shovel'],
+    ['материала не хватит', (w) => drag(w, [[[50, 64], [85, 110], [85, 186]]]), 'short'],
+    ['брак в бункере', (w) => drag(w, [[[122, 98], [60, 160], [57, 190]]]), 'spoiled'],
+    ['сломалась кирка', (w) => drag(w, Array.from({ length: 9 }, (_, k) => [[8, 104 + k * 9], [160, 104 + k * 9]] as const)), 'pick'],
   ];
   for (const [name, play, reason] of cases) {
     it(`приходит сам: ${name}`, () => {
-      const w = new World();
+      const w = world();
       play(w);
-      expect(runUntil(w, () => w.sections[0].phase === 'tide')).toBe(true);
-      expect(w.sections[0].reason).toBe(reason);
-      expect(runUntil(w, () => w.sections[0].phase === 'play')).toBe(true);
-      expect(cellsOf(w, 0)).toBe(cellsOf(fresh, 0));
-      expect(w.sections[0].shovelLeft).toBe(1);
+      expect(runUntil(w, () => w.here.phase === 'fall')).toBe(true);
+      expect(w.here.reason).toBe(reason);
+      expect(runUntil(w, () => w.here.phase === 'play')).toBe(true);
+      expect(cellsOf(w, 0)).toBe(cellsOf(world(), 0));
+      expect(w.here.pickLeft).toBe(1);
     });
   }
-
-  it('доступен и после последнего участка, стекло при этом не отбирает', () => {
-    const w = new World();
-    for (let i = 0; i < SECTIONS; i++) expect(pass(w)).toBe(true);
-    expect(w.allWon).toBe(true);
-    expect(w.depthMetres).toBe(120);
-    expect(w.tide()).toBe(true);
-    expect(runUntil(w, () => w.sections[SECTIONS - 1].phase === 'play')).toBe(true);
-    expect(w.allWon).toBe(true);
-  });
 });
 
 describe('сохранение', () => {
   it('мир после загрузки совпадает и дальше живёт так же', () => {
-    const w = new World();
+    const w = world();
     pass(w);
-    w.setAwake(0b11);
-    w.dig(90, H + 58, 130, H + 106);
-    // Песок в полёте, посреди фазы: самый неудобный момент для сохранения.
-    for (let i = 0; i < 150; i++) w.tick();
-    const copy = World.load(JSON.parse(JSON.stringify(w.save())));
+    w.setAwake(0, 1);
+    w.dig(50, ROWS + 64, 57, ROWS + 186);
+    // Куски в полёте, посреди фазы: самый неудобный момент для сохранения.
+    turn(w, 150);
+    const copy = World.load(JSON.parse(JSON.stringify(w.save())), easy(3));
     expect(copy.hash()).toBe(w.hash());
     for (const v of [w, copy]) {
-      v.dig(130, H + 106, 130, H + 132);
-      v.dig(130, H + 132, 94, H + 186);
-      for (let i = 0; i < 3000; i++) v.tick();
+      v.dig(122, ROWS + 98, 113, ROWS + 186);
+      turn(v, 3400);
     }
     expect(copy.hash()).toBe(w.hash());
-    expect(copy.sections[1].won).toBe(true);
+    expect(copy.section(1)!.won).toBe(true);
   });
 
-  it('битое сохранение не загружается', () => {
-    const d = new World().save();
-    expect(() => World.load({ ...d, v: 2 } as never)).toThrow();
+  it('сохраняется и посреди обвала', () => {
+    const w = world();
+    drag(w, [EASY.solution[0]]);
+    w.collapse();
+    turn(w, 120);
+    const copy = World.load(JSON.parse(JSON.stringify(w.save())), easy(3));
+    turn(w, 600);
+    turn(copy, 600);
+    expect(copy.hash()).toBe(w.hash());
+  });
+
+  it('старое и битое сохранение не загружаются', () => {
+    const d = world().save();
+    expect(() => World.load({ ...d, v: 1 } as never)).toThrow();
     d.sections[0].cells = d.sections[0].cells.slice(0, 40);
     expect(() => World.load(d)).toThrow();
   });

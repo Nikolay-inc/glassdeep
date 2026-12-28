@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SECTIONS, buildSection } from '../src/core/layouts';
-import { DIG_BOTTOM, DIRT, EMPTY, H, SAND, SINK, SandGrid, W } from '../src/core/sand';
-import { grains, naiveTick, pocketGrid } from './helpers';
+import { CAVE, LAB_PLAN, SIZE, build } from '../src/core/mine';
+import { DIRT, LOOSE, STONE, SandGrid, W } from '../src/core/sand';
+import { PLANS } from '../src/core/sections';
+import { loose, naiveTick, openCave, pocketGrid } from './helpers';
 
 const settle = (s: SandGrid, max = 240 * 40): void => {
   let still = 0;
@@ -11,73 +12,67 @@ const settle = (s: SandGrid, max = 240 * 40): void => {
   }
 };
 
-describe('физика песка', () => {
-  it.each([0, 1, 2, 3, 4])('обход по блокам совпадает с обходом всего поля, участок %i', (i) => {
-    const s = new SandGrid(buildSection(i).g);
+describe('физика сыпучего', () => {
+  it.each([LAB_PLAN, PLANS[3], PLANS[8]].map((p) => [p.seed, p] as const))('обход по блокам совпадает с обходом всего поля, участок %i', (_, plan) => {
+    const s = new SandGrid(build(plan).g, SIZE);
     const g = s.g.slice();
-    const naive = new SandGrid(g);
-    for (const [x0, y0, x1, y1] of [[70, 50, 100, 120], [100, 120, 60, 183], [40, 120, 40, 183]]) {
-      s.carve(x0, y0, x1, y1, 1e9);
-      naive.carve(x0, y0, x1, y1, 1e9);
-      for (let k = 0; k < 300; k++) {
-        naiveTick(g, s.step);
-        s.tick();
+    const naive = new SandGrid(g, SIZE);
+    for (const line of plan.solution) {
+      for (let j = 1; j < line.length; j++) {
+        s.carve(...line[j - 1], ...line[j], 1e9);
+        naive.carve(...line[j - 1], ...line[j], 1e9);
+        for (let k = 0; k < 200; k++) {
+          naiveTick(g, s.step);
+          s.tick();
+        }
+        expect(Buffer.compare(s.g, g)).toBe(0);
       }
-      expect(Buffer.compare(s.g, g)).toBe(0);
     }
   });
 
-  it('песчинки не пропадают и не появляются, пока не дошли до печи', () => {
+  it('куски не пропадают и не появляются, пока не дошли до печи', () => {
     const s = pocketGrid(90, 16);
-    const before = grains(s.g);
+    const before = loose(s.g);
     s.carve(90, 70, 120, 150, 1e9);
     settle(s);
-    expect(grains(s.g)).toBe(before);
+    expect(loose(s.g)).toBe(before);
   });
 
   it('карман с воронкой вытекает полностью через ход под 45°', () => {
     const s = pocketGrid(60, 16);
     s.carve(60, 70, 140, 150, 1e9);
-    s.carve(140, 150, 140, 183, 1e9);
-    for (let y = DIG_BOTTOM - 1; y < H; y++) for (let x = 0; x < W; x++) s.g[y * W + x] = EMPTY;
+    s.carve(140, 150, 140, CAVE - 1, 1e9);
+    openCave(s);
     settle(s);
-    expect(grains(s.g)).toBe(0);
+    expect(loose(s.g)).toBe(0);
   });
 
-  it('ход положе 45° останавливает песок', () => {
+  it('ход положе 45° останавливает поток', () => {
     const s = pocketGrid(40, 16);
-    const before = grains(s.g);
+    const before = loose(s.g);
     s.carve(40, 72, 160, 112, 1e9);
-    s.carve(160, 112, 160, 183, 1e9);
-    for (let y = DIG_BOTTOM - 1; y < H; y++) for (let x = 0; x < W; x++) s.g[y * W + x] = EMPTY;
+    s.carve(160, 112, 160, CAVE - 1, 1e9);
+    openCave(s);
     settle(s);
-    expect(grains(s.g)).toBeGreaterThan(before * 0.5);
+    expect(loose(s.g)).toBeGreaterThan(before * 0.5);
   });
 
-  it('копается только грунт и не больше, чем осталось в лопате', () => {
-    const s = new SandGrid(buildSection(1).g);
-    const stones = s.g.filter((c) => c === 1).length;
-    expect(s.carve(20, 112, 160, 112, 100)).toBe(100);
-    s.carve(20, 112, 160, 112, 1e9);
-    expect(s.g.filter((c) => c === 1).length).toBe(stones);
-    expect(s.carve(20, 112, 30, 112, 1e9)).toBe(0);
-  });
-});
-
-describe('раскладки', () => {
-  it('под печью нет выхода песка в следующий участок', () => {
-    for (let i = 0; i < SECTIONS; i++) {
-      const { g } = buildSection(i);
-      expect(g.subarray(SINK * W).some((c) => c >= SAND)).toBe(false);
-      expect(g.subarray(DIG_BOTTOM * W).some((c) => c === DIRT)).toBe(false);
-    }
+  it('копается только порода, не ниже пещеры и не больше, чем выдержит кирка', () => {
+    const plan = PLANS.find((p) => p.boulders.length)!;
+    const s = new SandGrid(build(plan).g, SIZE);
+    const stones = s.g.filter((c) => c === STONE).length;
+    const b = plan.boulders[0];
+    expect(s.carve(b.cx - b.rx - 12, b.cy, b.cx + b.rx + 12, b.cy, 60)).toBe(60);
+    s.carve(b.cx - b.rx - 12, b.cy, b.cx + b.rx + 12, b.cy, 1e9);
+    expect(s.g.filter((c) => c === STONE).length).toBe(stones);
+    expect(s.carve(20, CAVE + 20, 150, CAVE + 20, 1e9)).toBe(0);
   });
 
-  it('порода по обе стороны стыка одинаковая', () => {
-    for (let i = 0; i < SECTIONS - 1; i++) {
-      const a = buildSection(i).g.subarray((H - 1) * W);
-      const b = buildSection(i + 1).g.subarray(0, W);
-      expect(Buffer.compare(a, b)).toBe(0);
+  it('под печью сыпучего нет, порода кончается над пещерой', () => {
+    for (const plan of PLANS) {
+      const { g } = build(plan);
+      expect(g.subarray(SIZE.sink * W).some((c) => c >= LOOSE)).toBe(false);
+      expect(g.subarray(CAVE * W).some((c) => c === DIRT)).toBe(false);
     }
   });
 });

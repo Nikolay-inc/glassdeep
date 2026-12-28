@@ -1,20 +1,15 @@
-/** Физика песка одного участка. Без Phaser и без DOM. */
+/** Физика сыпучего на одном участке. Без Phaser и без DOM. */
 
 export const W = 180;
-export const H = 240;
 
 export const EMPTY = 0;
 export const STONE = 1;
 export const DIRT = 2;
-/** Невидимая для шейдера стенка: стекло форм, шахта подъёмника. */
+/** Невидимая на картинке стенка: бункеры и ствол. */
 export const WALL = 3;
-/** Песок: 16 * (цвет + 1) + оттенок 0..15. */
-export const SAND = 16;
+/** С этого числа начинаются материалы, см. materials.ts. */
+export const LOOSE = 32;
 
-/** Ниже этой строки участка не копают: там пещера с печью. */
-export const DIG_BOTTOM = 184;
-/** С этой строки песок сгорает в печи. */
-export const SINK = 237;
 export const BRUSH = 4.6;
 
 export const STEPS_PER_SECOND = 240;
@@ -28,8 +23,6 @@ export interface GridSize {
   dig: number;
   sink: number;
 }
-
-export const sandColor = (cell: number): number => (cell >> 4) - 1;
 
 export class SandGrid {
   /** Номер шага этого участка: от него зависит порядок обхода и хеш. */
@@ -49,7 +42,7 @@ export class SandGrid {
 
   constructor(
     readonly g: Uint8Array,
-    readonly size: GridSize = { h: H, dig: DIG_BOTTOM, sink: SINK },
+    readonly size: GridSize,
   ) {
     if (g.length !== W * size.h || size.h % 16) throw new Error('Неверный размер поля');
     this.cur = new Uint8Array((BX * size.h) / 16);
@@ -101,7 +94,7 @@ export class SandGrid {
           const x = bx * BW + (odd ? j : BW - 1 - j);
           const i = y * W + x;
           const c = g[i];
-          if (c < SAND) continue;
+          if (c < LOOSE) continue;
           let to = bx;
           if (y >= sink) {
             g[i] = EMPTY;

@@ -115,7 +115,8 @@ uniform sampler2D rockA;uniform sampler2D rockAN;
 uniform sampler2D rockB;uniform sampler2D rockBN;
 uniform sampler2D wall;
 uniform vec2 sizeA;uniform vec2 sizeB;uniform vec2 sizeW;
-uniform float border;
+/** Пласт бурого камня в глине: верхняя и нижняя строка. */
+uniform vec2 layer;
 /** Строка, где кончается порода и начинается небо. */
 uniform float ground;
 vec3 sq(vec3 c){return c*c;}
@@ -139,7 +140,7 @@ void main(){
     ma=swap(mm.x,na.b,na2.b);mb=swap(mm.y,nb.b,nb2.b);na=mix(na,na2,ma);nb=mix(nb,nb2,mb);
   }
   // Породы переходят друг в друга языками: где выше рельеф, та и сверху.
-  float z=clamp((p.y-border)/34.+.5+(big.b-.5)*1.5+(nb.b-na.b)*.55,0.,1.);z=smoothstep(.36,.64,z);
+  float z=clamp(min(p.y-layer.x,layer.y-p.y)/34.+.5+(big.b-.5)*1.5+(nb.b-na.b)*.55,0.,1.);z=smoothstep(.36,.64,z);
   vec4 nr=mix(na,nb,z);
   vec2 w=bend(p);
   vec4 f=fieldAt(p+w);
@@ -216,8 +217,16 @@ vec3 glowing(vec3 col,float hot,float high,vec2 at){
   return mix(col,col*.38+ember(t)*(.35+.9*t),smoothstep(.02,.35,hot));
 }`;
 
+/** Уголь остаётся чёрным и под самой лампой: яркий свет на нём сжимается и холодеет. Иначе он похож на песок. */
+const SOOTY = `
+vec3 sooty(vec3 c,float k){
+  float y=dot(c,vec3(.3,.59,.11));
+  return mix(c,mix(vec3(y),c,.42)*vec3(.9,.96,1.12)/(1.+y*7.5),k);
+}
+`;
+
 /** Россыпь одного материала. Рисуется только по блокам, где он есть. */
-export const PILE = `${HEAD}${SPACE}${LIT}${GLOWING}
+export const PILE = `${HEAD}${SPACE}${LIT}${GLOWING}${SOOTY}
 varying vec2 p;
 uniform sampler2D cells;
 uniform sampler2D pile;uniform sampler2D pileN;
@@ -244,7 +253,7 @@ void main(){
   Lit l=litAt(gl_FragCoord.xy/Z);
   float ao=(.55+.45*smoothstep(.95,.35,f.r))*(.45+.75*n4.b);
   vec3 n=normalize(vec3((n4.rg*2.-1.)*1.05,.85));
-  vec3 col=shade(c,n,l,l.e,ao*1.7,gloss.x*(.4+n4.b),gloss.y);
+  vec3 col=sooty(shade(c,n,l,l.e,ao*1.7,gloss.x*(.4+n4.b),gloss.y),step(id,1.5));
   // Искры на гранях: загораются и гаснут, когда свет проходит мимо.
   vec2 g=floor(p*2.6);float h=hash(g);
   float spark=step(1.-gloss.z,h)*pow(max(0.,dot(normalize(l.d),normalize(vec3(hash(g+7.)-.5,hash(g+3.)-.5,.55)))),30.)*smoothstep(.42,.08,length(fract(p*2.6)-.5));
@@ -260,7 +269,7 @@ attribute vec2 a;attribute vec2 uv0;attribute vec4 spin;
 uniform vec4 V;
 varying vec2 uv;varying vec4 k;varying float py;
 void main(){uv=uv0;k=spin;py=a.y;vec2 c=(a-V.xy)/V.zw*2.-1.;gl_Position=vec4(c.x,-c.y,0.,1.);}`;
-export const PIECE = `${HEAD}${LIT}${GLOWING}
+export const PIECE = `${HEAD}${LIT}${GLOWING}${SOOTY}
 varying vec2 uv;varying vec4 k;varying float py;
 uniform sampler2D sheet;uniform sampler2D sheetN;
 uniform float gloss;
@@ -274,7 +283,8 @@ void main(){
   // Кусок повёрнут — поворачиваем и его рельеф.
   vec3 n=normalize(vec3(t.x*k.x-t.y*k.y,t.x*k.y+t.y*k.x,.8));
   Lit l=litAt(gl_FragCoord.xy/Z);
-  vec3 col=shade(a,n,l,l.e,1.6,gloss*(.35+m.b),22.);
+  // Уголь — верхний ряд листа.
+  vec3 col=sooty(shade(a,n,l,l.e,1.6,gloss*(.35+m.b),22.),step(uv.y,.125));
   col=glowing(col,heat.x*smoothstep(heat.y,heat.z,py+(k.x-.8)*20.),m.b*c.a,uv*90.+py);
   gl_FragColor=vec4(sqrt(clamp(col,0.,1.))*c.a,c.a+(1.-c.a)*dark);
 }`;

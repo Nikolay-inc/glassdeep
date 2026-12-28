@@ -1,0 +1,20 @@
+{
+  "note": "Топка уже полна: один ход прямо вниз",
+  "seed": 11,
+  "hoppers": [
+    { "cx": 57, "takes": "quartz" },
+    { "cx": 113, "takes": "coal", "filled": true }
+  ],
+  "deposits": [
+    { "of": "quartz", "cx": 66, "cy": 62, "rx": 30, "ry": 17, "lean": 0.1 }
+  ],
+  "boulders": [],
+  "solution": [
+    [
+      [ 64, 76 ],
+      [ 60, 130 ],
+      [ 57, 190 ]
+    ]
+  ],
+  "pick": 2150
+}

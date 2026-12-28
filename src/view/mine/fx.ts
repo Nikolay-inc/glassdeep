@@ -16,14 +16,16 @@ interface Bit {
 }
 
 const MAX = 520;
-const MOTES = 170;
+const MOTES = 260;
+/** Пылинки живут в полосе такой высоты, она повторяется по всей шахте. */
+const MOTE_BOX = 420;
 const SANDY = [0.36, 0.26, 0.19] as const;
 const FIRE = [1, 0.62, 0.2] as const;
 const SOOT = [0.055, 0.05, 0.055] as const;
 
 export class Fx {
   private bits: Bit[] = [];
-  private readonly motes = Array.from({ length: MOTES }, () => ({ x: Math.random() * 180, y: Math.random() * 272, vx: 0, vy: 0, s: Math.random(), p: Math.random() * 6.3 }));
+  private readonly motes = Array.from({ length: MOTES }, () => ({ x: Math.random() * 180, y: Math.random() * MOTE_BOX, vx: 0, vy: 0, s: Math.random(), p: Math.random() * 6.3 }));
   /** Закрыта ли клетка: камешки отскакивают от породы. */
   solid: (x: number, y: number) => boolean = () => false;
   dust = true;
@@ -91,7 +93,7 @@ export class Fx {
       m.vx += (Math.sin(time * 0.5 + m.p + m.y * 0.05) * 1.6 - m.vx) * dt;
       m.vy += (Math.cos(time * 0.4 + m.p * 2 + m.x * 0.05) * 1.1 - 0.3 - m.vy) * dt;
       m.x = (m.x + m.vx * dt + 180) % 180;
-      m.y = (m.y + m.vy * dt + 272) % 272;
+      m.y = (m.y + m.vy * dt + MOTE_BOX) % MOTE_BOX;
     }
   }
 
@@ -119,7 +121,7 @@ export class Fx {
   }
 
   /** Пылинки видны только на свету, поэтому их яркость считает тот, кто знает лампы. */
-  drift(each: (x: number, y: number, size: number, shine: number) => void): void {
-    if (this.dust) for (const m of this.motes) each(m.x, m.y, 0.2 + m.s ** 3 * 0.55, (0.55 - 0.3 * m.s) * (0.6 + 0.4 * Math.sin(m.p + performance.now() * 0.0011)));
+  drift(top: number, each: (x: number, y: number, size: number, shine: number) => void): void {
+    if (this.dust) for (const m of this.motes) each(m.x, m.y + Math.ceil((top - m.y) / MOTE_BOX) * MOTE_BOX, 0.2 + m.s ** 3 * 0.55, (0.55 - 0.3 * m.s) * (0.6 + 0.4 * Math.sin(m.p + performance.now() * 0.0011)));
   }
 }

@@ -1,0 +1,34 @@
+/** Участки из файлов sections/*.json. Номер файла — порядок сверху вниз. */
+
+import { MATERIALS } from './materials';
+import { CAVE, SHAFT, type Plan } from './mine';
+
+const files = import.meta.glob<Plan>('../../sections/*.json', { eager: true, import: 'default' });
+
+/** Ошибки в файле участка словами. Пустой список — всё в порядке. */
+export function problems(p: Plan): string[] {
+  const bad: string[] = [];
+  const need = (ok: boolean, text: string): void => void (ok || bad.push(text));
+  need(p.hoppers?.length >= 1 && p.hoppers.length <= 3, 'бункеров должно быть от одного до трёх');
+  need(p.hoppers?.some((h) => h.takes === 'coal'), 'нет топки: без угля печь не разгорится');
+  need(p.hoppers?.some((h) => h.takes !== 'coal'), 'нечего плавить: только топка');
+  need(p.pick > 0, 'не указана прочность кирки');
+  need(p.solution?.length > 0, 'нет решения');
+  const at = [...(p.hoppers ?? [])].sort((a, b) => a.cx - b.cx);
+  at.forEach((h, i) => {
+    need(h.cx >= 28 && h.cx <= SHAFT - 28, `бункер ${h.takes} на ${h.cx} не помещается`);
+    need(!i || h.cx - at[i - 1].cx >= 55, `бункеры на ${at[i - 1]?.cx} и ${h.cx} стоят внахлёст`);
+  });
+  for (const h of p.hoppers ?? []) need(!!h.filled || p.deposits.some((d) => d.of === h.takes), `для бункера ${h.takes} нет залежи`);
+  for (const d of p.deposits ?? []) {
+    need(MATERIALS.includes(d.of), `неизвестный материал ${d.of}`);
+    need(p.hoppers.some((h) => h.takes === d.of && !h.filled), `залежь ${d.of} некуда сыпать`);
+  }
+  for (const line of p.solution ?? []) for (const [x, y] of line) need(x > 4 && x < SHAFT - 4 && y > 0 && y <= CAVE + 6, `точка решения ${x},${y} вне участка`);
+  return bad;
+}
+
+export const PLANS: readonly Plan[] = Object.keys(files).sort().map((k) => files[k]);
+
+/** План участка по порядку. Ниже последнего файла — null. */
+export const planAt = (i: number): Plan | null => PLANS[i] ?? null;
